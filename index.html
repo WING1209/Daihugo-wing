@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪 Ver1.0</title>
+<title>黄金大富豪 Ver2.0</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -69,7 +69,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 <body>
 <header>
   <div class="brand">LUCKY GOLD • NEW YEAR EDITION</div>
-  <h1>黄金 大富豪 Ver1.0</h1>
+  <h1>黄金 大富豪 Ver2.0</h1>
   <div class="subtitle">運と戦略で、頂点をつかめ。</div>
   <div class="audio-bar">
     <button id="bgmToggleBtn" class="audio-btn" onclick="toggleBgm()">🎵 BGM: ON</button>
@@ -82,7 +82,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <p class="big">新春・黄金大富豪</p>
     <p class="muted">最大12人で遊べる大富豪カードゲーム</p>
     <button style="width:100%;font-size:19px" onclick="playSe('select');show('mode')">ゲームスタート</button>
-    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦は PeerJS（P2P）で接続します。</p>
+    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦OK</p>
   </section>
 
   <section id="mode" class="panel hidden stack">
@@ -123,7 +123,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
   </section>
 
   <section id="multiHost" class="panel hidden stack">
-    <h2>オンラインルーム作成（PeerJS）</h2>
+    <h2>オンラインルーム作成</h2>
     <label>対戦人数（最大12人・9人以上で2デッキ）
       <select id="maxPlayers" onchange="playSe('select')">
         <option value="2">2人（1デッキ）</option>
@@ -222,7 +222,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button style="width:100%" onclick="closeModal()">OK</button>
   </div>
 </div>
-<div class="foot">黄金大富豪 Ver1.0 • PeerJS P2P対応</div>
+<div class="foot">黄金大富豪 Ver2.0</div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
