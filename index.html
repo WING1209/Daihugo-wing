@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪 Ver1.0</title>
+<title>黄金大富豪 Ver1.1</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -40,8 +40,12 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .cards{display:flex;gap:7px;overflow-x:auto;padding:14px 2px 18px;min-height:112px;-webkit-overflow-scrolling:touch}
 .card{flex:0 0 57px;height:83px;background:#fffdf6;color:#171717;border-radius:9px;border:1px solid #ddd;box-shadow:0 3px 5px #0005;display:flex;flex-direction:column;justify-content:space-between;padding:5px;font-weight:900;cursor:pointer;user-select:none}
 .card.red{color:#c3232d}
+.card.joker{background:linear-gradient(160deg,#fff7dc,#ffe2f0);border-color:#e58aa8}
 .card.selected{transform:translateY(-10px);outline:3px solid #ffd45c}
-.card small{font-size:19px}
+.card small{font-size:17px;line-height:1}
+.card .joker-label{font-size:9px;letter-spacing:.02em;color:#8e1f47;text-align:center}
+.joker-svg{width:34px;height:34px;display:block;margin:auto}
+.joker-svg.inline{width:20px;height:20px;display:inline-block;vertical-align:middle}
 .actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .actions button{padding:12px 5px}
 .secondary{background:linear-gradient(145deg,#f9e8c1,#c8b18a);box-shadow:0 4px 0 #77603d}
@@ -215,6 +219,7 @@ const DEFAULT_RULES = {
   lock: false,       // 初心者向け：デフォルトOFF
   cut8: true,        // デフォルトON
   jBack: true,       // デフォルトON（11バック）
+  jokerWild: true,   // ジョーカー併用（全札の代わり／4枚革命対応）
   revolution: true,  // 革命
   sequence: true,    // 階段
   spade3: true       // スペ3返し
@@ -224,6 +229,7 @@ const RULE_META = [
   { key: "lock", label: "縛り（同じマーク連続で固定）" },
   { key: "cut8", label: "8切り（8を含むと場が流れる）" },
   { key: "jBack", label: "11バック（J/11を含むと場が流れるまで逆転）" },
+  { key: "jokerWild", label: "ジョーカー併用（他札の代わり・4枚革命OK）" },
   { key: "revolution", label: "革命（同じ数字4枚で強さ逆転）" },
   { key: "sequence", label: "階段（同マーク3枚以上の連番）" },
   { key: "spade3", label: "スペ3返し（JOKER単体に♠3で返せる）" }
@@ -231,8 +237,8 @@ const RULE_META = [
 
 let selectedRules = { ...DEFAULT_RULES };
 let peer = null;
-let hostConns = new Map(); // pid -> conn
-let pendingHostConns = new Set(); // conn before join
+let hostConns = new Map();
+let pendingHostConns = new Set();
 let guestConn = null;
 let connSeq = 0;
 let roomCode = null, playerId = null, myPlayerId = null, isHost = false, localMode = false;
@@ -245,6 +251,26 @@ let pendingState = null;
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
+
+function jokerSvg(inline = false) {
+  return `<svg class="joker-svg ${inline ? "inline" : ""}" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M16 24 L8 10 L25 18 Z" fill="#e11d48" stroke="#4a1426" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M48 24 L56 10 L39 18 Z" fill="#2563eb" stroke="#18274d" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M22 20 L32 6 L42 20 Z" fill="#f59e0b" stroke="#6b3b07" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="8" cy="9" r="4" fill="#fde047" stroke="#6b3b07" stroke-width="2"/>
+    <circle cx="56" cy="9" r="4" fill="#fde047" stroke="#6b3b07" stroke-width="2"/>
+    <circle cx="32" cy="5" r="4.5" fill="#fb7185" stroke="#5c1324" stroke-width="2"/>
+    <ellipse cx="32" cy="39" rx="18" ry="16" fill="#fff6eb" stroke="#4a2518" stroke-width="2.5"/>
+    <circle cx="21" cy="42" r="4.5" fill="#fda4af" opacity=".8"/>
+    <circle cx="43" cy="42" r="4.5" fill="#fda4af" opacity=".8"/>
+    <circle cx="26" cy="36" r="3.2" fill="#231815"/>
+    <circle cx="38" cy="36" r="3.2" fill="#231815"/>
+    <circle cx="27.2" cy="34.8" r="1.1" fill="#fff"/>
+    <circle cx="39.2" cy="34.8" r="1.1" fill="#fff"/>
+    <circle cx="32" cy="42" r="4.2" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.8"/>
+    <path d="M24 48 Q32 55 40 48" fill="none" stroke="#b91c1c" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`;
+}
 
 function initRuleBoxes() {
   document.querySelectorAll("[data-rule-box]").forEach(box => {
@@ -320,11 +346,14 @@ function shuffle(a) {
 }
 function rank(n) { return n === 3 ? 1 : n === 15 ? 13 : n === 16 ? 14 : n - 2; }
 function cardText(c) {
-  return c.s === "JOKER" ? "🃏" : c.s + (c.n === 11 ? "J" : c.n === 12 ? "Q" : c.n === 13 ? "K" : c.n === 14 ? "A" : c.n === 15 ? "2" : c.n);
+  return c.s === "JOKER" ? "JOKER" : c.s + (c.n === 11 ? "J" : c.n === 12 ? "Q" : c.n === 13 ? "K" : c.n === 14 ? "A" : c.n === 15 ? "2" : c.n);
 }
 function cardHtml(c, clickable = false) {
+  if (c.s === "JOKER") {
+    return `<div class="card joker ${selected.has(c.id) ? "selected" : ""}" ${clickable ? `onclick="toggleCard('${c.id}')"` : ""}><small>★</small>${jokerSvg(false)}<span class="joker-label">JOKER</span></div>`;
+  }
   const red = c.s === "♥" || c.s === "♦";
-  return `<div class="card ${red ? "red" : ""} ${selected.has(c.id) ? "selected" : ""}" ${clickable ? `onclick="toggleCard('${c.id}')"` : ""}><small>${c.s === "JOKER" ? "🃏" : c.s}</small><span>${cardText(c)}</span><small>${c.s === "JOKER" ? "" : c.s}</small></div>`;
+  return `<div class="card ${red ? "red" : ""} ${selected.has(c.id) ? "selected" : ""}" ${clickable ? `onclick="toggleCard('${c.id}')"` : ""}><small>${c.s}</small><span>${cardText(c)}</span><small>${c.s}</small></div>`;
 }
 function sortCards(a, rev = false) {
   return [...a].sort((x, y) => {
@@ -377,6 +406,7 @@ function showRules() {
     r.revolution ? "革命：同じ数字4枚を出すと強さが逆転します。" : null,
     r.cut8 ? "8切り：8を含むカードで場が流れます。" : null,
     r.lock ? "縛り：同じマークが続くと、その場は同じマークのみ出せます。" : "縛り：OFF（初心者向け）",
+    r.jokerWild ? `ジョーカー併用 ${jokerSvg(true)}：他の札と組み合わせて出せ、全札の代わりになります。` : "ジョーカー併用：OFF（単体出しのみ）",
     r.spade3 ? "スペ3返し：ジョーカー1枚に対してスペード3を出せます。" : null,
     r.sequence ? "階段：同じマークで3枚以上の連続した数字を出せます。" : null,
     r.jBack ? "11バック：J/11を含むカードで、場が流れるまで強さが逆転します。" : null,
@@ -399,7 +429,7 @@ function renderGame() {
   const r = game.rules || DEFAULT_RULES;
   $("roundLabel").textContent = "第" + (game.round || 1) + "ゲーム";
   $("turnLabel").textContent = "順番 " + (game.turn + 1) + "/" + game.order.length + "：" + (current()?.name || "");
-  $("lockLabel").textContent = "縛り：" + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "");
+  $("lockLabel").textContent = "縛り：" + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "") + (r.jokerWild ? " / JOKER併用" : "");
   $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
   $("played").innerHTML = game.table?.cards?.map(c => cardHtml(c)).join("") || "—";
   $("gameMessage").textContent = game.message || "場にカードを出してください";
@@ -422,27 +452,73 @@ function selectedCards() {
   const p = localPlayer();
   return p ? p.hand.filter(c => selected.has(c.id)) : [];
 }
+
 function classify(cards) {
   if (!cards.length) return null;
   const r = game?.rules || DEFAULT_RULES;
-  const ns = cards.map(c => c.n);
-  const counts = {};
-  ns.forEach(n => counts[n] = (counts[n] || 0) + 1);
-  const unique = Object.keys(counts).map(Number).sort((a, b) => a - b);
-  const ranks = cards.map(c => rank(c.n)).sort((a, b) => a - b);
-  const uniqueRanks = [...new Set(ranks)];
-  const isSeq = r.sequence && cards.length >= 3 && cards.every(c => c.s === cards[0].s && c.s !== "JOKER") &&
-    uniqueRanks.length === cards.length && uniqueRanks.every((rk, i) => i === 0 || rk === uniqueRanks[i - 1] + 1);
-  if (cards.length === 1) return { count: 1, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: SUIT_ORDER[cards[0].s] || 0, seq: false };
-  if (unique.length === 1) return { count: cards.length, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: Math.max(...cards.map(c => SUIT_ORDER[c.s] || 0)), seq: false };
-  if (isSeq) return { count: cards.length, power: Math.max(...uniqueRanks), suit: SUIT_ORDER[cards[0].s], seq: true };
+  const jokers = cards.filter(c => c.s === "JOKER");
+  const normals = cards.filter(c => c.s !== "JOKER");
+
+  // ジョーカー併用OFFの場合は他札との組み合わせ不可
+  if (jokers.length && normals.length && !r.jokerWild) return null;
+
+  if (cards.length === 1) {
+    if (jokers.length === 1) {
+      return { count: 1, power: 99, suit: 5, seq: false, hasJoker: true, effectiveNumbers: [16] };
+    }
+    return { count: 1, power: rank(normals[0].n), suit: SUIT_ORDER[normals[0].s] || 0, seq: false, hasJoker: false, effectiveNumbers: [normals[0].n] };
+  }
+
+  const normalNumbers = [...new Set(normals.map(c => c.n))];
+  if (normalNumbers.length === 1) {
+    const baseNum = normalNumbers[0];
+    const suit = normals.length ? Math.max(...normals.map(c => SUIT_ORDER[c.s] || 0)) : 5;
+    return {
+      count: cards.length,
+      power: rank(baseNum),
+      suit,
+      seq: false,
+      hasJoker: jokers.length > 0,
+      effectiveNumbers: Array(cards.length).fill(baseNum)
+    };
+  }
+
+  if (r.sequence && cards.length >= 3 && normals.length >= 1) {
+    const suit = normals[0].s;
+    if (normals.every(c => c.s === suit)) {
+      const normalRanks = normals.map(c => rank(c.n));
+      if (new Set(normalRanks).size === normalRanks.length) {
+        const minR = Math.min(...normalRanks);
+        const maxR = Math.max(...normalRanks);
+        const span = maxR - minR + 1;
+        if (span === cards.length && maxR <= 13) {
+          const effNums = [];
+          for (let rk = minR; rk <= maxR; rk++) {
+            const found = normals.find(c => rank(c.n) === rk);
+            effNums.push(found ? found.n : (rk === 1 ? 3 : rk === 13 ? 15 : rk + 2));
+          }
+          return {
+            count: cards.length,
+            power: maxR,
+            suit: SUIT_ORDER[suit] || 0,
+            seq: true,
+            hasJoker: jokers.length > 0,
+            effectiveNumbers: effNums
+          };
+        }
+      }
+    }
+  }
   return null;
 }
+
 function beats(next, prev) {
   if (!prev) return true;
   if (!next || next.count !== prev.count) return false;
   const r = game?.rules || DEFAULT_RULES;
-  if (r.spade3 && next.count === 1 && prev.cards?.[0]?.n === 16 && next.cards?.[0]?.n === 3 && next.cards?.[0]?.s === "♠") return true;
+  if (r.spade3 && next.count === 1 && prev.cards?.length === 1 && prev.cards[0].n === 16 && next.cards?.length === 1 && next.cards[0].n === 3 && next.cards[0].s === "♠") {
+    return true;
+  }
   let a = next.power, b = prev.power;
   const rev = !!((r.revolution && game.revolution) ^ (r.jBack && game.jBack));
   if (rev) { a = -a; b = -b; }
@@ -452,6 +528,7 @@ function matchesLock(cards) {
   const r = game?.rules || DEFAULT_RULES;
   if (!r.lock || !game.lockSuit) return true;
   const nonJoker = cards.filter(c => c.s !== "JOKER");
+  if (!nonJoker.length) return !!r.jokerWild;
   return nonJoker.every(c => c.s === game.lockSuit);
 }
 
@@ -509,6 +586,7 @@ function applyPlay(id, cards) {
   if (!p || p.place) return;
   const r = game.rules || DEFAULT_RULES;
   const c = classify(cards);
+  if (!c) return;
   c.cards = cards;
 
   if (r.lock) {
@@ -525,8 +603,9 @@ function applyPlay(id, cards) {
   game.passed = [];
   game.players.forEach(x => { if (!x.place) x.passed = false; });
 
-  if (r.revolution && cards.length === 4) game.revolution = !game.revolution;
-  if (r.jBack && cards.some(x => x.n === 11)) game.jBack = !game.jBack;
+  const effNums = c.effectiveNumbers || cards.map(x => x.n);
+  if (r.revolution && cards.length === 4 && !c.seq) game.revolution = !game.revolution;
+  if (r.jBack && effNums.some(n => n === 11)) game.jBack = !game.jBack;
 
   if (!p.hand.length) {
     p.place = game.finished.length + 1;
@@ -545,10 +624,10 @@ function applyPlay(id, cards) {
     return;
   }
 
-  if (r.cut8 && cards.some(x => x.n === 8)) {
+  if (r.cut8 && effNums.some(n => n === 8)) {
     game.message = "8切り！場が流れます。";
     clearTableTo(id);
-  } else if (r.jBack && cards.some(x => x.n === 11)) {
+  } else if (r.jBack && effNums.some(n => n === 11)) {
     game.message = "11バック！";
     advanceTurnFrom(id);
   } else {
@@ -595,16 +674,44 @@ function cpuLoop() {
   if (!localMode || !game || !game.started || current()?.cpu !== true) return;
   const p = current();
   if (!p || p.place) { advanceTurnFrom(p?.id); renderGame(); return; }
+  const r = game.rules || DEFAULT_RULES;
   const options = [];
-  for (let i = 0; i < p.hand.length; i++) {
-    for (let j = i; j < p.hand.length; j++) {
-      const cards = [p.hand[i]];
-      if (j !== i) cards.push(p.hand[j]);
-      const c = classify(cards);
-      if (c && matchesLock(cards)) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
+  const hand = p.hand;
+
+  // 同数枚（ジョーカー併用含む）
+  const byNum = new Map();
+  hand.forEach(c => {
+    if (c.s === "JOKER") return;
+    if (!byNum.has(c.n)) byNum.set(c.n, []);
+    byNum.get(c.n).push(c);
+  });
+  const jokers = hand.filter(c => c.s === "JOKER");
+
+  if (game.table) {
+    const need = game.table.count;
+    for (const [, grp] of byNum.entries()) {
+      const maxTake = Math.min(grp.length, need);
+      for (let k = 1; k <= maxTake; k++) {
+        const jNeed = need - k;
+        if (jNeed === 0) {
+          const cards = grp.slice(0, k);
+          const c = classify(cards);
+          if (c && matchesLock(cards)) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
+        } else if (r.jokerWild && jokers.length >= jNeed) {
+          const cards = [...grp.slice(0, k), ...jokers.slice(0, jNeed)];
+          const c = classify(cards);
+          if (c && matchesLock(cards)) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
+        }
+      }
     }
+    if (need === 1 && jokers.length) {
+      const c = classify([jokers[0]]);
+      if (c && matchesLock([jokers[0]])) { c.cards = [jokers[0]]; if (beats(c, game.table)) options.push([jokers[0]]); }
+    }
+  } else {
+    for (let i = 0; i < hand.length; i++) options.push([hand[i]]);
   }
-  if (!game.table) for (let i = 0; i < p.hand.length; i++) options.push([p.hand[i]]);
+
   const pick = options.sort((a, b) => a.length - b.length)[0];
   if (pick) applyPlay(p.id, pick);
   else doPass(p.id);
