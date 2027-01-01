@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪 Ver2.0</title>
+<title>黄金大富豪 Ver1.0</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -18,6 +18,9 @@ input,select{width:100%;padding:13px;border:1px solid #d5aa4d;border-radius:12px
 header{text-align:center;padding:17px 12px 8px}
 header .brand{font-size:12px;letter-spacing:.25em;color:#ffe5a0}
 h1{font-size:clamp(30px,8vw,48px);margin:3px 0;color:#ffe28c;text-shadow:0 3px 0 #7b370e,0 0 18px #ffcf52}
+.audio-bar{display:flex;justify-content:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.audio-btn{padding:7px 12px;font-size:12px;border-radius:999px;box-shadow:0 2px 0 #74420d}
+.audio-btn.off{opacity:.6;background:linear-gradient(145deg,#c9b79a,#85745b);color:#fff}
 main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .panel{background:linear-gradient(150deg,rgba(255,246,214,.13),rgba(70,13,16,.68));border:1px solid rgba(255,220,130,.65);border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 12px 30px #23080a66;backdrop-filter:blur(6px)}
 .subtitle{text-align:center;color:#ffe6a5;font-size:13px}
@@ -66,36 +69,40 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 <body>
 <header>
   <div class="brand">LUCKY GOLD • NEW YEAR EDITION</div>
-  <h1>黄金 大富豪 Ver2.0</h1>
+  <h1>黄金 大富豪 Ver1.0</h1>
   <div class="subtitle">運と戦略で、頂点をつかめ。</div>
+  <div class="audio-bar">
+    <button id="bgmToggleBtn" class="audio-btn" onclick="toggleBgm()">🎵 BGM: ON</button>
+    <button id="seToggleBtn" class="audio-btn" onclick="toggleSe()">🔊 SE: ON</button>
+  </div>
 </header>
 <main>
   <section id="title" class="panel center">
     <div style="font-size:58px">💰 🧧 🎴</div>
     <p class="big">新春・黄金大富豪</p>
     <p class="muted">最大12人で遊べる大富豪カードゲーム</p>
-    <button style="width:100%;font-size:19px" onclick="show('mode')">ゲームスタート</button>
-    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦もOK。</p>
+    <button style="width:100%;font-size:19px" onclick="playSe('select');show('mode')">ゲームスタート</button>
+    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦は PeerJS（P2P）で接続します。</p>
   </section>
 
   <section id="mode" class="panel hidden stack">
     <h2>参加方法を選択</h2>
-    <button onclick="show('hostmode')">👑 ホストになる</button>
-    <button class="secondary" onclick="show('guest')">🤝 ゲストとして参加</button>
-    <button class="secondary" onclick="show('title')">戻る</button>
+    <button onclick="playSe('select');show('hostmode')">👑 ホストになる</button>
+    <button class="secondary" onclick="playSe('select');show('guest')">🤝 ゲストとして参加</button>
+    <button class="secondary" onclick="playSe('select');show('title')">戻る</button>
   </section>
 
   <section id="hostmode" class="panel hidden stack">
     <h2>ホストメニュー</h2>
-    <button onclick="openRuleSetup('solo')">🎮 一人プレイ</button>
-    <button onclick="openRuleSetup('multi')">🌐 マルチ対戦ルームを作成</button>
-    <button class="secondary" onclick="show('mode')">戻る</button>
+    <button onclick="playSe('select');openRuleSetup('solo')">🎮 一人プレイ</button>
+    <button onclick="playSe('select');openRuleSetup('multi')">🌐 マルチ対戦ルームを作成</button>
+    <button class="secondary" onclick="playSe('select');show('mode')">戻る</button>
   </section>
 
   <section id="solo" class="panel hidden stack">
     <h2>CPU人数＆ルール設定</h2>
     <label>CPU人数（合計最大12人・9人以上で2デッキ）
-      <select id="cpuCount">
+      <select id="cpuCount" onchange="playSe('select')">
         <option value="1">1人（合計2人・1デッキ）</option>
         <option value="2">2人（合計3人・1デッキ）</option>
         <option value="3" selected>3人（合計4人・1デッキ）</option>
@@ -112,13 +119,13 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <label>あなたの名前<input id="soloName" maxlength="12" value="プレイヤー"></label>
     <div class="opts" data-rule-box="solo"></div>
     <button onclick="startSolo()">対戦開始</button>
-    <button class="secondary" onclick="show('hostmode')">戻る</button>
+    <button class="secondary" onclick="playSe('select');show('hostmode')">戻る</button>
   </section>
 
   <section id="multiHost" class="panel hidden stack">
     <h2>オンラインルーム作成（PeerJS）</h2>
     <label>対戦人数（最大12人・9人以上で2デッキ）
-      <select id="maxPlayers">
+      <select id="maxPlayers" onchange="playSe('select')">
         <option value="2">2人（1デッキ）</option>
         <option value="3">3人（1デッキ）</option>
         <option value="4" selected>4人（1デッキ）</option>
@@ -136,7 +143,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <div class="opts" data-rule-box="multi"></div>
     <button id="createRoomBtn" onclick="createRoom()">ルームを作成</button>
     <div id="createError" class="err"></div>
-    <button class="secondary" onclick="show('hostmode')">戻る</button>
+    <button class="secondary" onclick="playSe('select');show('hostmode')">戻る</button>
   </section>
 
   <section id="lobby" class="panel hidden stack">
@@ -162,7 +169,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button id="joinRoomBtn" onclick="joinRoom()">ルームに接続</button>
     <div id="guestError" class="err"></div>
     <p class="muted">※ 接続できない場合、片方がモバイル回線（4G/5G）なら別回線へ切替、または広告ブロッカー/VPNをOFFにしてお試しください。</p>
-    <button class="secondary" onclick="show('mode')">戻る</button>
+    <button class="secondary" onclick="playSe('select');show('mode')">戻る</button>
   </section>
 
   <section id="guestWait" class="panel hidden stack">
@@ -215,7 +222,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button style="width:100%" onclick="closeModal()">OK</button>
   </div>
 </div>
-<div class="foot">黄金大富豪 Ver2.0</div>
+<div class="foot">黄金大富豪 Ver1.0 • PeerJS P2P対応</div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
@@ -234,15 +241,121 @@ const PEER_OPTIONS = {
 };
 const $ = id => document.getElementById(id);
 
+// ===== 音声設定（BGM / SE） =====
+const BGM_DIR = "BGM_FILE";
+const SE_DIR = "SE_FILES";
+const BGM_FILES = [
+  `${BGM_DIR}/bgm1.mp3`,
+  `${BGM_DIR}/bgm2.mp3`,
+  `${BGM_DIR}/bgm3.mp3`,
+  `${BGM_DIR}/bgm4.mp3`,
+  `${BGM_DIR}/bgm5.mp3`
+];
+const SE_MAP = {
+  select: `${SE_DIR}/select.mp3`,
+  start: `${SE_DIR}/start.mp3`,
+  play1: `${SE_DIR}/play1.mp3`,
+  play2: `${SE_DIR}/play2.mp3`,
+  revolution: `${SE_DIR}/revolution.mp3`,
+  jback: `${SE_DIR}/jback.mp3`,
+  result: `${SE_DIR}/result.mp3`
+};
+
+let bgmEnabled = true;
+let seEnabled = true;
+let bgmAudio = null;
+let currentBgmIndex = -1;
+
+function initAudio() {
+  if (!bgmAudio) {
+    bgmAudio = new Audio();
+    bgmAudio.loop = true;
+    bgmAudio.volume = 0.35;
+  }
+}
+
+function pickRandomBgmIndex() {
+  if (BGM_FILES.length <= 1) return 0;
+  let idx = Math.floor(Math.random() * BGM_FILES.length);
+  if (idx === currentBgmIndex) idx = (idx + 1) % BGM_FILES.length;
+  return idx;
+}
+
+function playRandomBgm(forceNew = false) {
+  initAudio();
+  if (!bgmEnabled || !BGM_FILES.length) return;
+  if (forceNew || currentBgmIndex < 0) {
+    currentBgmIndex = pickRandomBgmIndex();
+    bgmAudio.src = BGM_FILES[currentBgmIndex];
+  }
+  bgmAudio.play().catch(() => {});
+}
+
+function stopBgm() {
+  if (bgmAudio) {
+    try { bgmAudio.pause(); } catch (_) {}
+  }
+}
+
+function playSe(name) {
+  if (!seEnabled) return;
+  const src = SE_MAP[name];
+  if (!src) return;
+  try {
+    const a = new Audio(src);
+    a.volume = 0.75;
+    a.play().catch(() => {});
+  } catch (_) {}
+}
+
+function playCardSe() {
+  const pick = Math.random() < 0.5 ? "play1" : "play2";
+  playSe(pick);
+}
+
+function updateAudioButtons() {
+  const bBtn = $("bgmToggleBtn");
+  const sBtn = $("seToggleBtn");
+  if (bBtn) {
+    bBtn.textContent = bgmEnabled ? "🎵 BGM: ON" : "🎵 BGM: OFF";
+    bBtn.classList.toggle("off", !bgmEnabled);
+  }
+  if (sBtn) {
+    sBtn.textContent = seEnabled ? "🔊 SE: ON" : "🔊 SE: OFF";
+    sBtn.classList.toggle("off", !seEnabled);
+  }
+}
+
+function toggleBgm() {
+  bgmEnabled = !bgmEnabled;
+  updateAudioButtons();
+  if (bgmEnabled) playRandomBgm(false);
+  else stopBgm();
+}
+
+function toggleSe() {
+  seEnabled = !seEnabled;
+  updateAudioButtons();
+  if (seEnabled) playSe("select");
+}
+
+// 最初のユーザー操作でBGM再生を解禁
+document.addEventListener("pointerdown", () => {
+  if (bgmEnabled && (!bgmAudio || bgmAudio.paused)) {
+    playRandomBgm(false);
+  }
+}, { once: true });
+
+// ===== ルール設定 =====
 const DEFAULT_RULES = {
-  lock: false,          // 初心者向け：デフォルトOFF
-  cut8: true,           // デフォルトON
-  jBack: true,          // デフォルトON（11バック）
-  jokerWild: true,      // ジョーカー併用（全札の代わり／4枚革命対応）
-  suitTiebreak: false,  // 同数出し禁止のため、スート合計/最高スート比較はデフォルトOFF
-  revolution: true,     // 革命
-  sequence: false,      // デフォルトOFF
-  spade3: false         // デフォルトOFF
+  lock: false,
+  cut8: true,
+  jBack: true,
+  jokerWild: true,
+  suitTiebreak: false,
+  revolution: true,
+  sequence: false,
+  spade3: false
 };
 
 const RULE_META = [
@@ -304,6 +417,7 @@ function initRuleBoxes() {
       RULE_META.map(m => `<label class="opt"><span>${m.label}</span><input type="checkbox" data-rule="${m.key}" data-scope="${scope}" ${selectedRules[m.key] ? "checked" : ""}></label>`).join("");
     box.querySelectorAll("input[type=checkbox]").forEach(inp => {
       inp.addEventListener("change", () => {
+        playSe("select");
         selectedRules[inp.dataset.rule] = inp.checked;
         syncRuleBoxes();
       });
@@ -346,6 +460,7 @@ function show(id) {
   if (id === "guest") $("guestError").textContent = "";
 }
 function closeModal() {
+  playSe("select");
   $("modal").classList.add("hidden");
   if (localMode && game && game.started && current()?.cpu) scheduleCpu();
 }
@@ -421,6 +536,8 @@ function sendGuest(payload) {
 }
 
 function startSolo() {
+  playSe("start");
+  playRandomBgm(true);
   cleanupPeer();
   localMode = true; isHost = true; playerId = "human"; myPlayerId = "human"; selected.clear(); rulesShown = false;
   const n = +$("cpuCount").value;
@@ -450,6 +567,7 @@ function showRules() {
 }
 
 function toggleCard(id) {
+  playSe("select");
   if (selected.has(id)) selected.delete(id);
   else selected.add(id);
   renderGame();
@@ -475,6 +593,7 @@ function renderGame() {
 }
 
 function sortHand() {
+  playSe("select");
   const p = localPlayer();
   const r = game?.rules || DEFAULT_RULES;
   const rev = !!((r.revolution && game?.revolution) ^ (r.jBack && game?.jBack));
@@ -606,6 +725,7 @@ function playSelected() {
 
 function passTurn() {
   if (current()?.id !== myPlayerId) return;
+  playSe("select");
   if (localMode || isHost) doPass(myPlayerId);
   else sendGuest({ type: "action", action: "pass" });
 }
@@ -664,8 +784,15 @@ function applyPlay(id, cards) {
   game.players.forEach(x => { if (!x.place) x.passed = false; });
 
   const effNums = c.effectiveNumbers || cards.map(x => x.n);
-  if (r.revolution && cards.length === 4 && !c.seq) game.revolution = !game.revolution;
-  if (r.jBack && effNums.some(n => n === 11)) game.jBack = !game.jBack;
+  const triggeredRev = !!(r.revolution && cards.length === 4 && !c.seq);
+  const triggeredJBack = !!(r.jBack && effNums.some(n => n === 11));
+  if (triggeredRev) game.revolution = !game.revolution;
+  if (triggeredJBack) game.jBack = !game.jBack;
+
+  // 効果音（革命 > 11バック > 通常打牌ランダム）
+  if (triggeredRev) playSe("revolution");
+  else if (triggeredJBack) playSe("jback");
+  else playCardSe();
 
   if (!p.hand.length) {
     p.place = game.finished.length + 1;
@@ -687,7 +814,7 @@ function applyPlay(id, cards) {
   if (r.cut8 && effNums.some(n => n === 8)) {
     game.message = "8切り！場が流れます。";
     clearTableTo(id);
-  } else if (r.jBack && effNums.some(n => n === 11)) {
+  } else if (triggeredJBack) {
     game.message = "11バック！";
     advanceTurnFrom(id);
   } else {
@@ -780,6 +907,7 @@ function cpuLoop() {
 function finishGame() {
   if (cpuTimer) { clearTimeout(cpuTimer); cpuTimer = null; }
   game.started = false;
+  playSe("result");
   show("result");
   renderResults();
   $("voteYesBtn").disabled = false;
@@ -800,6 +928,7 @@ function renderResults() {
 }
 
 function voteRematch(yes) {
+  playSe("select");
   $("voteYesBtn").disabled = true;
   $("voteNoBtn").disabled = true;
   if (localMode) { if (yes) startNextRound(); else backHome(); return; }
@@ -838,6 +967,8 @@ function buildMultiRoster(state) {
 }
 
 function startNextRound() {
+  playSe("start");
+  playRandomBgm(true);
   selected.clear();
   $("nextRound").classList.add("hidden");
   $("voteYesBtn").disabled = false;
@@ -877,6 +1008,7 @@ function cleanupPeer() {
 }
 
 function backHome() {
+  playSe("select");
   cleanupPeer();
   roomCode = null; playerId = null; myPlayerId = null; isHost = false; localMode = false;
   game = null; rulesShown = false; selected.clear(); createRetries = 0; joinRetries = 0; pendingState = null;
@@ -905,6 +1037,7 @@ function syncLobbyCpuSelect(state) {
 
 function changeLobbyCpuCount() {
   if (!isHost) return;
+  playSe("select");
   const humans = Object.keys(roomState.players || {}).length;
   const maxCpu = Math.max(0, (roomState.maxPlayers || 4) - humans);
   roomState.cpuCount = Math.max(0, Math.min(+$("lobbyCpuCount").value || 0, maxCpu));
@@ -930,6 +1063,7 @@ function renderLobbyLists(state) {
 }
 
 function applyRoomState(state) {
+  const prevStatus = roomState?.status;
   roomState = state;
   renderLobbyLists(state);
   if (state.status === "waiting") {
@@ -938,6 +1072,10 @@ function applyRoomState(state) {
     return;
   }
   if (state.status === "playing" && state.game) {
+    if (prevStatus !== "playing") {
+      playSe("start");
+      playRandomBgm(true);
+    }
     game = normalizeGame(JSON.parse(JSON.stringify(state.game)));
     show("game");
     if (!rulesShown) { rulesShown = true; showRules(); }
@@ -945,6 +1083,7 @@ function applyRoomState(state) {
     return;
   }
   if (state.status === "result" && state.game) {
+    if (prevStatus !== "result") playSe("result");
     game = normalizeGame(JSON.parse(JSON.stringify(state.game)));
     show("result");
     renderResults();
@@ -963,6 +1102,7 @@ function applyRoomState(state) {
 }
 
 function createRoom(retry = false) {
+  playSe("select");
   if (typeof Peer === "undefined") { $("createError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
   cleanupPeer();
   const seq = connSeq;
@@ -1096,6 +1236,7 @@ function handleHostMessage(conn, msg) {
 }
 
 function saveLobbyName() {
+  playSe("select");
   const name = ($("lobbyName").value.trim() || "プレイヤー").slice(0, 12);
   if (isHost) {
     roomState.players[playerId].name = name;
@@ -1109,6 +1250,8 @@ function hostStartGame() {
   if (!isHost) return;
   const roster = buildMultiRoster(roomState);
   if (roster.length !== roomState.maxPlayers) return;
+  playSe("start");
+  playRandomBgm(true);
   game = initGame(makePlayers(roster), 1, roomState.rules || selectedRules);
   roomState.game = game;
   roomState.status = "playing";
@@ -1120,6 +1263,7 @@ function hostStartGame() {
 }
 
 function joinRoom(isRetry = false) {
+  playSe("select");
   if (typeof Peer === "undefined") { $("guestError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
   const code = $("guestKey").value.trim();
   if (!/^\d{4}$/.test(code)) { $("guestError").textContent = "4桁の数字を入力してください。"; return; }
@@ -1209,6 +1353,7 @@ function joinRoom(isRetry = false) {
 }
 
 function leaveRoom() {
+  playSe("select");
   if (!isHost && guestConn?.open && (myPlayerId || playerId)) {
     try { sendGuest({ type: "leave" }); } catch (_) {}
   }
@@ -1216,12 +1361,20 @@ function leaveRoom() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && peer && !peer.destroyed && peer.disconnected) {
-    try { peer.reconnect(); } catch (_) {}
+  if (document.visibilityState === "visible") {
+    if (peer && !peer.destroyed && peer.disconnected) {
+      try { peer.reconnect(); } catch (_) {}
+    }
+    if (bgmEnabled && bgmAudio && !game?.started && bgmAudio.paused) {
+      bgmAudio.play().catch(() => {});
+    }
+  } else {
+    stopBgm();
   }
 });
 
 initRuleBoxes();
+updateAudioButtons();
 </script>
 </body>
 </html>
