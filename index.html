@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪 Ver1.2</title>
+<title>黄金大富豪 Ver2.0</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -66,16 +66,16 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 <body>
 <header>
   <div class="brand">LUCKY GOLD • NEW YEAR EDITION</div>
-  <h1>黄金 大富豪 Ver1.2</h1>
+  <h1>黄金 大富豪 Ver2.0</h1>
   <div class="subtitle">運と戦略で、頂点をつかめ。</div>
 </header>
 <main>
   <section id="title" class="panel center">
     <div style="font-size:58px">💰 🧧 🎴</div>
     <p class="big">新春・黄金大富豪</p>
-    <p class="muted">最大4人で遊べる大富豪カードゲーム</p>
+    <p class="muted">最大12人で遊べる大富豪カードゲーム</p>
     <button style="width:100%;font-size:19px" onclick="show('mode')">ゲームスタート</button>
-    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦は PeerJS（P2P）で接続します。</p>
+    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦もOK。</p>
   </section>
 
   <section id="mode" class="panel hidden stack">
@@ -94,11 +94,19 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 
   <section id="solo" class="panel hidden stack">
     <h2>CPU人数＆ルール設定</h2>
-    <label>CPU人数
+    <label>CPU人数（合計最大12人・9人以上で2デッキ）
       <select id="cpuCount">
-        <option value="1">1人（合計2人）</option>
-        <option value="2">2人（合計3人）</option>
-        <option value="3" selected>3人（合計4人）</option>
+        <option value="1">1人（合計2人・1デッキ）</option>
+        <option value="2">2人（合計3人・1デッキ）</option>
+        <option value="3" selected>3人（合計4人・1デッキ）</option>
+        <option value="4">4人（合計5人・1デッキ）</option>
+        <option value="5">5人（合計6人・1デッキ）</option>
+        <option value="6">6人（合計7人・1デッキ）</option>
+        <option value="7">7人（合計8人・1デッキ）</option>
+        <option value="8">8人（合計9人・2デッキ）</option>
+        <option value="9">9人（合計10人・2デッキ）</option>
+        <option value="10">10人（合計11人・2デッキ）</option>
+        <option value="11">11人（合計12人・2デッキ）</option>
       </select>
     </label>
     <label>あなたの名前<input id="soloName" maxlength="12" value="プレイヤー"></label>
@@ -109,11 +117,19 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 
   <section id="multiHost" class="panel hidden stack">
     <h2>オンラインルーム作成（PeerJS）</h2>
-    <label>対戦人数
+    <label>対戦人数（最大12人・9人以上で2デッキ）
       <select id="maxPlayers">
-        <option value="2">2人</option>
-        <option value="3">3人</option>
-        <option value="4" selected>4人</option>
+        <option value="2">2人（1デッキ）</option>
+        <option value="3">3人（1デッキ）</option>
+        <option value="4" selected>4人（1デッキ）</option>
+        <option value="5">5人（1デッキ）</option>
+        <option value="6">6人（1デッキ）</option>
+        <option value="7">7人（1デッキ）</option>
+        <option value="8">8人（1デッキ）</option>
+        <option value="9">9人（2デッキ）</option>
+        <option value="10">10人（2デッキ）</option>
+        <option value="11">11人（2デッキ）</option>
+        <option value="12">12人（2デッキ）</option>
       </select>
     </label>
     <label>あなたの名前<input id="hostName" maxlength="12" placeholder="プレイヤー名"></label>
@@ -130,6 +146,9 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <div id="lobbyStatus" class="notice">接続を待っています…</div>
     <div id="lobbyRules" class="muted"></div>
     <div id="playerList"></div>
+    <label>CPU人数（ホスト切替可）
+      <select id="lobbyCpuCount" onchange="changeLobbyCpuCount()"></select>
+    </label>
     <label>あなたの名前<input id="lobbyName" maxlength="12"></label>
     <button class="secondary" onclick="saveLobbyName()">名前を更新</button>
     <button id="hostStart" onclick="hostStartGame()" disabled>全員揃ったのでゲーム開始</button>
@@ -196,7 +215,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button style="width:100%" onclick="closeModal()">OK</button>
   </div>
 </div>
-<div class="foot">黄金大富豪 Ver1.0 • PeerJS P2P対応</div>
+<div class="foot">黄金大富豪 Ver2.0</div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
@@ -222,8 +241,8 @@ const DEFAULT_RULES = {
   jokerWild: true,      // ジョーカー併用（全札の代わり／4枚革命対応）
   suitTiebreak: false,  // 同数出し禁止のため、スート合計/最高スート比較はデフォルトOFF
   revolution: true,     // 革命
-  sequence: true,       // 階段
-  spade3: true          // スペ3返し
+  sequence: false,      // デフォルトOFF
+  spade3: false         // デフォルトOFF
 };
 
 const RULE_META = [
@@ -245,7 +264,7 @@ let guestConn = null;
 let connSeq = 0;
 let roomCode = null, playerId = null, myPlayerId = null, isHost = false, localMode = false;
 let game = null, selected = new Set(), rulesShown = false, cpuTimer = null;
-let roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {}, rules: { ...DEFAULT_RULES } };
+let roomState = { host: null, maxPlayers: 4, cpuCount: 0, status: "waiting", players: {}, game: null, votes: {}, rules: { ...DEFAULT_RULES } };
 let createRetries = 0;
 let joinTimer = null;
 let joinRetries = 0;
@@ -253,6 +272,10 @@ let pendingState = null;
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
+
+function deckCountForPlayers(n) {
+  return n >= 9 ? 2 : 1;
+}
 
 function jokerSvg(inline = false) {
   return `<svg class="joker-svg ${inline ? "inline" : ""}" viewBox="0 0 64 64" aria-hidden="true">
@@ -304,6 +327,7 @@ function formatRulesSummary(r) {
 function normalizeGame(g) {
   if (!g) return null;
   g.rules = { ...DEFAULT_RULES, ...(g.rules || {}) };
+  g.deckCount = g.deckCount || deckCountForPlayers((g.players || []).length);
   g.players = (g.players || []).map(p => ({ ...p, hand: p.hand || [], place: p.place ?? null, passed: !!p.passed }));
   g.order = g.order || [];
   if (typeof g.turn !== "number" || g.turn < 0 || g.turn >= g.order.length) g.turn = 0;
@@ -333,10 +357,12 @@ function modal(title, body) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function makeDeck() {
+function makeDeck(deckCount = 1) {
   const d = [];
-  for (const s of SUITS) for (let n = 3; n <= 15; n++) d.push({ s, n, id: s + n });
-  d.push({ s: "JOKER", n: 16, id: "JOKER" });
+  for (let k = 0; k < deckCount; k++) {
+    for (const s of SUITS) for (let n = 3; n <= 15; n++) d.push({ s, n, id: `d${k}-${s}${n}` });
+    d.push({ s: "JOKER", n: 16, id: `d${k}-JOKER` });
+  }
   return d;
 }
 function shuffle(a) {
@@ -366,20 +392,22 @@ function sortCards(a, rev = false) {
 function makePlayers(names) {
   return names.map((p, i) => ({ id: p.id || "p" + i, name: p.name, hand: [], cpu: !!p.cpu, place: null, passed: false }));
 }
-function deal(players) {
-  const deck = shuffle(makeDeck());
+function deal(players, deckCount = 1) {
+  const deck = shuffle(makeDeck(deckCount));
   players.forEach(p => { p.hand = []; p.place = null; p.passed = false; });
   deck.forEach((c, i) => players[i % players.length].hand.push(c));
   players.forEach(p => { p.hand = sortCards(p.hand, false); });
 }
 function initGame(players, round = 1, rules = DEFAULT_RULES) {
-  deal(players);
+  const deckCount = deckCountForPlayers(players.length);
+  deal(players, deckCount);
   const order = shuffle(players.map(p => p.id));
   return normalizeGame({
     players, order, turn: 0, table: null, passed: [], finished: [],
     revolution: false, jBack: false, lockSuit: null, started: true, round, ready: {}, votes: {},
+    deckCount,
     rules: { ...DEFAULT_RULES, ...rules },
-    message: "ゲーム開始！"
+    message: `ゲーム開始！（${deckCount}デッキ使用）`
   });
 }
 function current() { return game?.players.find(p => p.id === game.order[game.turn]); }
@@ -404,14 +432,16 @@ function startSolo() {
 
 function showRules() {
   const r = game?.rules || selectedRules;
+  const dc = game?.deckCount || 1;
   const active = [
+    `使用デッキ：${dc}デッキ（${dc === 2 ? "9〜12人制" : "8人以下制"}）`,
     r.revolution ? "革命：同じ数字4枚を出すと強さが逆転します。" : null,
     r.cut8 ? "8切り：8を含むカードで場が流れます。" : null,
     r.lock ? "縛り：同じマークが続くと、その場は同じマークのみ出せます。" : "縛り：OFF（初心者向け）",
     r.jokerWild ? `ジョーカー併用 ${jokerSvg(true)}：他の札と組み合わせて出せ、全札の代わりになります（1枚出しは常に最強、併用は通常ルールどおり数字判断）。` : "ジョーカー併用：OFF（1枚出しは常に最強）",
     r.suitTiebreak ? "スート比較：ON（同数時はスート合計／最高スートで比較）" : "スート比較：OFF（同数出し禁止）",
-    r.spade3 ? "スペ3返し：ジョーカー1枚に対してスペード3を出せます。" : null,
-    r.sequence ? "階段：同じマークで3枚以上の連続した数字を出せます。" : null,
+    r.spade3 ? "スペ3返し：ジョーカー1枚に対してスペード3を出せます。" : "スペ3返し：OFF",
+    r.sequence ? "階段：同じマークで3枚以上の連続した数字を出せます。" : "階段：OFF",
     r.jBack ? "11バック：J/11を含むカードで、場が流れるまで強さが逆転します。" : null,
     "カードを出せない・出したくない場合はパスできます。",
     "全員が上がると順位が確定します。"
@@ -432,8 +462,8 @@ function renderGame() {
   const r = game.rules || DEFAULT_RULES;
   $("roundLabel").textContent = "第" + (game.round || 1) + "ゲーム";
   $("turnLabel").textContent = "順番 " + (game.turn + 1) + "/" + game.order.length + "：" + (current()?.name || "");
-  $("lockLabel").textContent = "縛り：" + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "") + (r.suitTiebreak ? " / スート比較" : "");
-  $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
+  $("lockLabel").textContent = `${game.deckCount || 1}D / 縛り：` + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "") + (r.suitTiebreak ? " / スート比較" : "");
+  $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)} ${x.cpu ? "🤖" : ""}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
   $("played").innerHTML = game.table?.cards?.map(c => cardHtml(c)).join("") || "—";
   $("gameMessage").textContent = game.message || "場にカードを出してください";
   $("handTitle").textContent = (p?.name || "あなた") + "の手札";
@@ -468,7 +498,6 @@ function classify(cards) {
   const jokers = cards.filter(c => c.s === "JOKER");
   const normals = cards.filter(c => c.s !== "JOKER");
 
-  // ジョーカー併用OFFの場合は他札との組み合わせ不可
   if (jokers.length && normals.length && !r.jokerWild) return null;
 
   const ss = suitScore(cards);
@@ -531,11 +560,9 @@ function beats(next, prev) {
   if (!next || next.count !== prev.count) return false;
   const r = game?.rules || DEFAULT_RULES;
 
-  // スペ3返し（ジョーカー1枚出しに対して♠3で返せる）
   if (r.spade3 && next.count === 1 && prev.isSoloJoker && next.cards?.length === 1 && next.cards[0].n === 3 && next.cards[0].s === "♠") {
     return true;
   }
-  // ジョーカー1枚出しはどの状況でも最強
   if (next.count === 1 && next.isSoloJoker) {
     return !prev.isSoloJoker;
   }
@@ -548,7 +575,6 @@ function beats(next, prev) {
   if (a > b) return true;
   if (a < b) return false;
 
-  // 同数出しは原則禁止。suitTiebreak が ON の場合のみスート合計／最高スートで比較
   if (!r.suitTiebreak) return false;
   const nextSum = next.suitSum ?? suitScore(next.cards || []).sum;
   const prevSum = prev.suitSum ?? suitScore(prev.cards || []).sum;
@@ -690,9 +716,10 @@ function doPass(id) {
 
 function persistAndRender() {
   renderGame();
-  if (localMode) {
+  if (localMode || isHost) {
     if (game?.started && current()?.cpu) scheduleCpu();
-  } else if (isHost) {
+  }
+  if (!localMode && isHost) {
     roomState.game = game;
     roomState.status = game.started ? "playing" : "result";
     broadcastRoom();
@@ -705,7 +732,7 @@ function scheduleCpu() {
 }
 
 function cpuLoop() {
-  if (!localMode || !game || !game.started || current()?.cpu !== true) return;
+  if ((!localMode && !isHost) || !game || !game.started || current()?.cpu !== true) return;
   const p = current();
   if (!p || p.place) { advanceTurnFrom(p?.id); renderGame(); return; }
   const r = game.rules || DEFAULT_RULES;
@@ -769,7 +796,7 @@ function finishGame() {
 function renderResults() {
   if (!game) return;
   $("ranking").innerHTML = [...game.players].sort((a, b) => a.place - b.place)
-    .map(p => `<p><span class="rank">${p.place}位 ${["", "大富豪", "富豪", "貧民", "大貧民"][p.place] || ""}</span><br>${esc(p.name)}</p>`).join("");
+    .map(p => `<p><span class="rank">${p.place}位 ${["", "大富豪", "富豪", "貧民", "大貧民"][p.place] || (p.place + "位")}</span><br>${esc(p.name)}</p>`).join("");
 }
 
 function voteRematch(yes) {
@@ -802,6 +829,14 @@ function checkVotesHost() {
   if (roomState.status === "ended") setTimeout(backHome, 800);
 }
 
+function buildMultiRoster(state) {
+  const humans = Object.entries(state.players || {}).map(([id, p]) => ({ id, name: p.name, cpu: false }));
+  const cpuCount = Math.max(0, Math.min(state.cpuCount || 0, (state.maxPlayers || 4) - humans.length));
+  const cpus = [];
+  for (let i = 1; i <= cpuCount; i++) cpus.push({ id: "cpu_" + i, name: "CPU " + i, cpu: true });
+  return [...humans, ...cpus];
+}
+
 function startNextRound() {
   selected.clear();
   $("nextRound").classList.add("hidden");
@@ -817,14 +852,15 @@ function startNextRound() {
     return;
   }
   if (isHost) {
-    const names = Object.entries(roomState.players || {}).map(([id, p]) => ({ id, name: p.name }));
-    game = initGame(makePlayers(names), nextRound, rules);
+    const roster = buildMultiRoster(roomState);
+    game = initGame(makePlayers(roster), nextRound, rules);
     roomState.game = game;
     roomState.status = "playing";
     roomState.votes = {};
     rulesShown = true;
     broadcastRoom();
     applyRoomState(roomState);
+    if (current()?.cpu) scheduleCpu();
   }
 }
 
@@ -844,7 +880,7 @@ function backHome() {
   cleanupPeer();
   roomCode = null; playerId = null; myPlayerId = null; isHost = false; localMode = false;
   game = null; rulesShown = false; selected.clear(); createRetries = 0; joinRetries = 0; pendingState = null;
-  roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {}, rules: { ...selectedRules } };
+  roomState = { host: null, maxPlayers: 4, cpuCount: 0, status: "waiting", players: {}, game: null, votes: {}, rules: { ...selectedRules } };
   show("title");
 }
 
@@ -854,16 +890,43 @@ function broadcastRoom() {
   applyRoomState(roomState);
 }
 
+function syncLobbyCpuSelect(state) {
+  const sel = $("lobbyCpuCount");
+  if (!sel) return;
+  const humans = Object.keys(state.players || {}).length;
+  const maxCpu = Math.max(0, (state.maxPlayers || 4) - humans);
+  const currentCpu = Math.max(0, Math.min(state.cpuCount || 0, maxCpu));
+  state.cpuCount = currentCpu;
+  sel.innerHTML = Array.from({ length: maxCpu + 1 }, (_, i) =>
+    `<option value="${i}" ${i === currentCpu ? "selected" : ""}>${i}人（合計${humans + i}/${state.maxPlayers}人）</option>`
+  ).join("");
+  sel.disabled = !isHost || maxCpu === 0;
+}
+
+function changeLobbyCpuCount() {
+  if (!isHost) return;
+  const humans = Object.keys(roomState.players || {}).length;
+  const maxCpu = Math.max(0, (roomState.maxPlayers || 4) - humans);
+  roomState.cpuCount = Math.max(0, Math.min(+$("lobbyCpuCount").value || 0, maxCpu));
+  broadcastRoom();
+}
+
 function renderLobbyLists(state) {
   const players = Object.entries(state.players || {});
-  const html = players.map(([id, p]) => `<div class="player"><span>${esc(p.name)} ${id === state.host ? "👑" : ""}</span><span class="status">接続済み</span></div>`).join("");
+  const cpuCount = Math.max(0, Math.min(state.cpuCount || 0, (state.maxPlayers || 4) - players.length));
+  const humanHtml = players.map(([id, p]) => `<div class="player"><span>${esc(p.name)} ${id === state.host ? "👑" : ""}</span><span class="status">接続済み</span></div>`).join("");
+  const cpuHtml = Array.from({ length: cpuCount }, (_, i) => `<div class="player"><span>CPU ${i + 1} 🤖</span><span class="status">CPU枠</span></div>`).join("");
+  const html = humanHtml + cpuHtml;
   $("playerList").innerHTML = html;
   $("guestWaitList").innerHTML = html;
-  const rText = "ルール：" + formatRulesSummary(state.rules);
+  const dc = deckCountForPlayers(state.maxPlayers || 4);
+  const rText = `デッキ：${dc}枚組 / ` + "ルール：" + formatRulesSummary(state.rules);
   $("lobbyRules").textContent = rText;
   $("guestRules").textContent = rText;
-  $("lobbyStatus").textContent = players.length + "/" + state.maxPlayers + " 人が接続しています。";
-  $("hostStart").disabled = !(isHost && players.length === state.maxPlayers);
+  const total = players.length + cpuCount;
+  $("lobbyStatus").textContent = `人間${players.length}人 + CPU${cpuCount}人 = ${total}/${state.maxPlayers}人`;
+  syncLobbyCpuSelect(state);
+  $("hostStart").disabled = !(isHost && total === state.maxPlayers);
 }
 
 function applyRoomState(state) {
@@ -916,7 +979,7 @@ function createRoom(retry = false) {
   playerId = "host"; myPlayerId = "host"; roomCode = code;
 
   roomState = {
-    host: playerId, maxPlayers, status: "waiting",
+    host: playerId, maxPlayers, cpuCount: 0, status: "waiting",
     players: { [playerId]: { name, joinedAt: Date.now() } },
     game: null, votes: {}, rules: { ...selectedRules }
   };
@@ -978,14 +1041,19 @@ function handleHostMessage(conn, msg) {
   if (!msg || !isHost) return;
   if (msg.type === "join") {
     pendingHostConns.delete(conn);
-    const count = Object.keys(roomState.players).length;
+    const humanCount = Object.keys(roomState.players).length;
+    const cpuCount = Math.max(0, Math.min(roomState.cpuCount || 0, roomState.maxPlayers - humanCount));
     if (roomState.status !== "waiting") {
       conn.send({ type: "error", message: "このルームは受付を終了しています。" });
       return;
     }
-    if (count >= roomState.maxPlayers) {
-      conn.send({ type: "error", message: "このルームは満員です。" });
-      return;
+    if (humanCount + cpuCount >= roomState.maxPlayers) {
+      if (cpuCount > 0) {
+        roomState.cpuCount = Math.max(0, roomState.maxPlayers - (humanCount + 1));
+      } else {
+        conn.send({ type: "error", message: "このルームは満員です。" });
+        return;
+      }
     }
     const gid = "g_" + Math.random().toString(36).slice(2, 8);
     hostConns.set(gid, conn);
@@ -1039,16 +1107,16 @@ function saveLobbyName() {
 
 function hostStartGame() {
   if (!isHost) return;
-  const entries = Object.entries(roomState.players || {});
-  if (entries.length !== roomState.maxPlayers) return;
-  const ps = makePlayers(entries.map(([id, p]) => ({ id, name: p.name })));
-  game = initGame(ps, 1, roomState.rules || selectedRules);
+  const roster = buildMultiRoster(roomState);
+  if (roster.length !== roomState.maxPlayers) return;
+  game = initGame(makePlayers(roster), 1, roomState.rules || selectedRules);
   roomState.game = game;
   roomState.status = "playing";
   roomState.votes = {};
   rulesShown = true;
   broadcastRoom();
   applyRoomState(roomState);
+  if (current()?.cpu) scheduleCpu();
 }
 
 function joinRoom(isRetry = false) {
