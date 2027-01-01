@@ -10,8 +10,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(circle at top,#a83b2d,#4d1017 72%);color:var(--cream);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;min-height:100dvh}
 button,input,select{font:inherit}
-button{border:1px solid #f7d77d;border-radius:14px;padding:13px 16px;background:linear-gradient(145deg,#ffe79a,#c58a27);color:#4b210d;font-weight:900;box-shadow:0 4px 0 #74420d;cursor:pointer}
-button:disabled{opacity:.4;cursor:not-allowed}
+button{border:1px solid #f7d77d;border-radius:14px;padding:13px 16px;background:linear-gradient(145deg,#ffe79a,#c58a27);color:#4b210d;font-weight:900;box-shadow:0 4px 0 #74420d;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #74420d}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
 input,select{width:100%;padding:13px;border:1px solid #d5aa4d;border-radius:12px;background:#fff9e9;color:#351b12}
 header{text-align:center;padding:17px 12px 8px}
 header .brand{font-size:12px;letter-spacing:.25em;color:#ffe5a0}
@@ -34,8 +35,8 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .seats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seat{background:#0003;border:1px solid #ffffff45;border-radius:12px;padding:10px;text-align:center;min-height:65px}
 .played{min-height:110px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.cards{display:flex;gap:7px;overflow-x:auto;padding:14px 2px 18px;min-height:112px}
-.card{flex:0 0 57px;height:83px;background:#fffdf6;color:#171717;border-radius:9px;border:1px solid #ddd;box-shadow:0 3px 5px #0005;display:flex;flex-direction:column;justify-content:space-between;padding:5px;font-weight:900;cursor:pointer;user-select:none}
+.cards{display:flex;gap:7px;overflow-x:auto;padding:14px 2px 18px;min-height:112px;-webkit-overflow-scrolling:touch}
+.card{flex:0 0 57px;height:83px;background:#fffdf6;color:#171717;border-radius:9px;border:1px solid #ddd;box-shadow:0 3px 5px #0005;display:flex;flex-direction:column;justify-content:space-between;padding:5px;font-weight:900;cursor:pointer;user-select:none;transition:transform .12s ease}
 .card.red{color:#c3232d}
 .card.selected{transform:translateY(-10px);outline:3px solid #ffd45c}
 .card small{font-size:19px}
@@ -45,7 +46,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .secondary{background:linear-gradient(145deg,#f9e8c1,#c8b18a);box-shadow:0 4px 0 #77603d}
 .danger{background:linear-gradient(145deg,#ffc0a8,#bc4438);box-shadow:0 4px 0 #6d211b}
 .notice{background:#fff1c8;color:#4a260d;padding:12px;border-radius:12px;font-weight:700}
-.modal{position:fixed;inset:0;background:#160609df;display:flex;align-items:center;justify-content:center;padding:18px;z-index:5}
+.modal{position:fixed;inset:0;background:#160609df;display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
 .modalbox{width:min(520px,100%);max-height:85dvh;overflow:auto;background:linear-gradient(150deg,#fff1c7,#d8a84b);color:#42220e;border:4px ridge #8e5418;border-radius:22px;padding:22px;box-shadow:0 20px 70px #0009}
 .modalbox h2{margin-top:0;color:#7a1d1d}
 .modalbox button{margin-top:12px}
@@ -66,7 +67,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <p class="big">新春・黄金大富豪</p>
     <p class="muted">最大4人で遊べる大富豪カードゲーム</p>
     <button style="width:100%;font-size:19px" onclick="show('mode')">ゲームスタート</button>
-    <p class="muted">一人プレイはすぐに遊べます。オンライン対戦にはFirebase設定が必要です。</p>
+    <p class="muted" id="onlineBadge">オンライン状態を確認中…</p>
   </section>
 
   <section id="mode" class="panel hidden stack">
@@ -107,7 +108,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
       </select>
     </label>
     <label>あなたの名前<input id="hostName" maxlength="12" placeholder="プレイヤー名"></label>
-    <button onclick="createRoom()">ルームを作成</button>
+    <button id="createRoomBtn" onclick="createRoom()">ルームを作成</button>
     <div id="createError" class="muted"></div>
     <button class="secondary" onclick="show('hostmode')">戻る</button>
   </section>
@@ -128,7 +129,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <h2>ゲスト参加</h2>
     <label>プレイヤー名<input id="guestName" maxlength="12" placeholder="プレイヤー名"></label>
     <label>接続キー（4桁）<input id="guestKey" inputmode="numeric" maxlength="4" placeholder="例：4821"></label>
-    <button onclick="joinRoom()">ルームに接続</button>
+    <button id="joinRoomBtn" onclick="joinRoom()">ルームに接続</button>
     <div id="guestError" class="muted"></div>
     <button class="secondary" onclick="show('mode')">戻る</button>
   </section>
@@ -166,8 +167,8 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <div id="ranking"></div>
     <div id="rematchStatus" class="notice">再戦するか選択してください。</div>
     <div class="row">
-      <button onclick="voteRematch(true)">再戦</button>
-      <button class="danger" onclick="voteRematch(false)">終了</button>
+      <button id="voteYesBtn" onclick="voteRematch(true)">再戦</button>
+      <button id="voteNoBtn" class="danger" onclick="voteRematch(false)">終了</button>
     </div>
     <button id="nextRound" class="hidden" onclick="startNextRound()">次のゲームを開始</button>
     <button class="secondary" onclick="backHome()">タイトルへ戻る</button>
@@ -183,11 +184,8 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 </div>
 <div class="foot">黄金大富豪 • スマートフォン向け</div>
 
-<!-- Firebaseを使う場合は、下のfirebaseConfigをFirebase ConsoleのWebアプリ設定で置き換えてください。 -->
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, set, get, update, onValue, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-
+// Firebase Console の Webアプリ設定に置き換えてください
 const firebaseConfig = {
   apiKey: "ここにapiKey",
   authDomain: "ここにprojectId.firebaseapp.com",
@@ -198,20 +196,13 @@ const firebaseConfig = {
   appId: "ここにappId"
 };
 
-let db = null, onlineReady = false;
-try {
-  if (firebaseConfig.apiKey !== "ここにapiKey") {
-    const app = initializeApp(firebaseConfig);
-    db = getDatabase(app);
-    onlineReady = true;
-  }
-} catch (e) {
-  console.warn(e);
-}
+let db = null, onlineReady = false, initError = "";
+let fb = { ref: null, set: null, get: null, update: null, onValue: null, remove: null };
 
 const $ = id => document.getElementById(id);
 let roomCode = null, playerId = null, isHost = false, roomUnsub = null;
 let game = null, selected = new Set(), localMode = false, myPlayerId = null, rulesShown = false, currentRoom = null;
+let lastSyncedGameJson = "";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
@@ -227,6 +218,18 @@ const RULES = [
   "全員が上がると順位が確定します。"
 ];
 
+function updateOnlineBadge() {
+  const el = $("onlineBadge");
+  if (!el) return;
+  if (onlineReady) {
+    el.textContent = "オンライン対戦：利用可能（Firebase接続OK）";
+  } else if (firebaseConfig.apiKey === "ここにapiKey") {
+    el.textContent = "一人プレイはすぐ遊べます。オンライン対戦にはfirebaseConfigの設定が必要です。";
+  } else {
+    el.textContent = "オンライン接続エラー：" + (initError || "設定を確認してください");
+  }
+}
+
 function normalizeGame(g) {
   if (!g) return null;
   g.players = (g.players || []).map(p => ({ ...p, hand: p.hand || [] }));
@@ -241,7 +244,8 @@ function normalizeGame(g) {
 
 function show(id) {
   document.querySelectorAll("main>section").forEach(s => s.classList.add("hidden"));
-  $(id).classList.remove("hidden");
+  $(id)?.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function closeModal() {
   $("modal").classList.add("hidden");
@@ -298,7 +302,7 @@ function initGame(players, round = 1) {
   const order = shuffle(players.map(p => p.id));
   return normalizeGame({
     players, order, turn: 0, table: null, passed: [], finished: [],
-    revolution: false, jBack: false, lockSuit: null, started: true, round, ready: {}, votes: {}
+    revolution: false, jBack: false, lockSuit: null, started: true, round, ready: {}, votes: {}, message: "ゲーム開始！"
   });
 }
 function current() { return game?.players.find(p => p.id === game.order[game.turn]); }
@@ -335,10 +339,14 @@ function renderGame() {
   $("turnLabel").textContent = "順番 " + (game.turn + 1) + "/" + game.order.length + "：" + (current()?.name || "");
   $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
   $("played").innerHTML = game.table?.cards?.map(c => cardHtml(c)).join("") || "—";
-  $("gameMessage").textContent = game.message || "場にカードを出してください";
+  const statusNotes = [];
+  if (game.revolution) statusNotes.push("革命中");
+  if (game.jBack) statusNotes.push("J/11バック中");
+  if (game.lockSuit) statusNotes.push(`縛り:${game.lockSuit}`);
+  $("gameMessage").textContent = (game.message || "場にカードを出してください") + (statusNotes.length ? ` [${statusNotes.join(" / ")}]` : "");
   $("handTitle").textContent = (p?.name || "あなた") + "の手札";
   $("hand").innerHTML = p ? p.hand.map(c => cardHtml(c, true)).join("") : "";
-  const can = !!(p && current()?.id === myPlayerId && !p.place);
+  const can = !!(p && current()?.id === myPlayerId && !p.place && game.started);
   $("hand").style.opacity = can ? "1" : ".65";
   document.querySelectorAll(".actions button").forEach(b => b.disabled = !can);
   $("ruleHint").textContent = p?.place ? `あなたは${p.place}位で上がりました。` : (can ? "あなたの番です。カードを選択してください。" : (current()?.name || "相手") + "の番です。");
@@ -359,10 +367,11 @@ function classify(cards) {
   const counts = {};
   ns.forEach(n => counts[n] = (counts[n] || 0) + 1);
   const unique = Object.keys(counts).map(Number).sort((a, b) => a - b);
-  const isSeq = cards.length >= 3 && cards.every(c => c.s === cards[0].s) && unique.length === cards.length && unique.every((n, i) => i === 0 || n === unique[i - 1] + 1);
+  const nonJoker = cards.filter(c => c.s !== "JOKER");
+  const isSeq = cards.length >= 3 && nonJoker.length > 0 && nonJoker.every(c => c.s === nonJoker[0].s) && unique.length === cards.length && unique.every((n, i) => i === 0 || n === unique[i - 1] + 1);
   if (cards.length === 1) return { count: 1, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: SUIT_ORDER[cards[0].s] || 0, seq: false };
   if (unique.length === 1) return { count: cards.length, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: Math.max(...cards.map(c => SUIT_ORDER[c.s] || 0)), seq: false };
-  if (isSeq) return { count: cards.length, power: Math.max(...unique.map(rank)), suit: SUIT_ORDER[cards[0].s], seq: true };
+  if (isSeq) return { count: cards.length, power: Math.max(...unique.map(rank)), suit: SUIT_ORDER[nonJoker[0].s] || 0, seq: true };
   return null;
 }
 function beats(next, prev) {
@@ -370,17 +379,17 @@ function beats(next, prev) {
   if (!next || next.count !== prev.count) return false;
   if (next.count === 1 && prev.cards?.[0]?.n === 16 && next.cards?.[0]?.n === 3 && next.cards?.[0]?.s === "♠") return true;
   let a = next.power, b = prev.power;
-  if (game.revolution) { a = -a; b = -b; }
-  if (game.jBack) { a = -a; b = -b; }
+  const inverted = !!(game.revolution ^ game.jBack);
+  if (inverted) { a = -a; b = -b; }
   return a > b || (a === b && next.suit > prev.suit);
 }
 function playSelected() {
-  if (current()?.id !== myPlayerId) return;
+  if (!game?.started || current()?.id !== myPlayerId) return;
   const cards = selectedCards();
   const c = classify(cards);
   if (!c) { game.message = "その組み合わせは出せません。"; renderGame(); return; }
   c.cards = cards;
-  if (game.lockSuit && cards.some(x => x.s !== game.lockSuit)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
+  if (game.lockSuit && cards.some(x => x.s !== "JOKER" && x.s !== game.lockSuit)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
   if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください。"; renderGame(); return; }
   applyPlay(myPlayerId, cards);
 }
@@ -389,6 +398,11 @@ function applyPlay(id, cards) {
   if (!p || p.place) return;
   const c = classify(cards);
   c.cards = cards;
+  const prevSuits = game.table?.cards?.map(x => x.s).filter(s => s !== "JOKER") || [];
+  const nextSuits = cards.map(x => x.s).filter(s => s !== "JOKER");
+  if (prevSuits.length && nextSuits.length && prevSuits.some(s => nextSuits.includes(s))) {
+    game.lockSuit = nextSuits[0];
+  }
   p.hand = p.hand.filter(x => !cards.some(y => y.id === x.id));
   p.passed = false;
   game.table = { ...c, owner: id, cards };
@@ -413,7 +427,7 @@ function applyPlay(id, cards) {
   persistAndRender();
 }
 function passTurn() {
-  if (current()?.id !== myPlayerId) return;
+  if (!game?.started || current()?.id !== myPlayerId) return;
   doPass(myPlayerId);
 }
 function doPass(id) {
@@ -445,8 +459,15 @@ function advanceTurn() {
 }
 function persistAndRender() {
   renderGame();
-  if (localMode) { if (current()?.cpu) setTimeout(cpuLoop, 650); }
-  else if (db && roomCode) updateRoom({ game, status: game.started ? "playing" : "result" });
+  if (localMode) {
+    if (current()?.cpu) setTimeout(cpuLoop, 650);
+  } else if (db && roomCode) {
+    const json = JSON.stringify(game);
+    if (json !== lastSyncedGameJson) {
+      lastSyncedGameJson = json;
+      updateRoom({ game, status: game.started ? "playing" : "result" });
+    }
+  }
 }
 function cpuLoop() {
   if (!localMode || !game || current()?.cpu !== true) return;
@@ -457,11 +478,17 @@ function cpuLoop() {
     for (let j = i; j < p.hand.length; j++) {
       const cards = [p.hand[i]];
       if (j !== i) cards.push(p.hand[j]);
+      if (game.lockSuit && cards.some(x => x.s !== "JOKER" && x.s !== game.lockSuit)) continue;
       const c = classify(cards);
       if (c) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
     }
   }
-  if (!game.table) for (let i = 0; i < p.hand.length; i++) options.push([p.hand[i]]);
+  if (!game.table) {
+    for (let i = 0; i < p.hand.length; i++) {
+      const cards = [p.hand[i]];
+      if (!game.lockSuit || cards[0].s === "JOKER" || cards[0].s === game.lockSuit) options.push(cards);
+    }
+  }
   const pick = options.sort((a, b) => a.length - b.length)[0];
   if (pick) applyPlay(p.id, pick);
   else doPass(p.id);
@@ -471,7 +498,12 @@ function finishGame() {
   show("result");
   renderResults();
   $("rematchStatus").textContent = "再戦または終了を選択してください。";
-  if (!localMode && db && roomCode) updateRoom({ status: "result", game });
+  $("voteYesBtn").disabled = false;
+  $("voteNoBtn").disabled = false;
+  if (!localMode && db && roomCode) {
+    lastSyncedGameJson = JSON.stringify(game);
+    updateRoom({ status: "result", game });
+  }
 }
 function renderResults() {
   if (!game) return;
@@ -481,26 +513,27 @@ function renderResults() {
 async function voteRematch(yes) {
   if (localMode) { if (yes) startNextRound(); else backHome(); return; }
   if (!db || !roomCode) return;
-  await update(ref(db, `rooms/${roomCode}/votes/${playerId}`), { yes });
-  $("rematchStatus").textContent = "選択を送信しました。ホストを含む全員の選択を待っています。";
+  $("voteYesBtn").disabled = true;
+  $("voteNoBtn").disabled = true;
+  await fb.update(fb.ref(db, `rooms/${roomCode}/votes/${playerId}`), { yes });
+  $("rematchStatus").textContent = "選択を送信しました。全員の選択を待っています…";
   if (isHost) checkVotes();
 }
 async function checkVotes() {
-  if (!db) return;
-  const snap = await get(ref(db, `rooms/${roomCode}`));
+  if (!db || !roomCode) return;
+  const snap = await fb.get(fb.ref(db, `rooms/${roomCode}`));
   const r = snap.val();
   if (!r) return;
   const ps = Object.keys(r.players || {});
-  if (ps.every(id => r.votes?.[id]?.yes !== undefined)) {
+  if (ps.length && ps.every(id => r.votes?.[id]?.yes !== undefined)) {
     if (ps.every(id => r.votes[id].yes)) {
       await updateRoom({ status: "rematch" });
-      $("nextRound").classList.remove("hidden");
     } else {
       await updateRoom({ status: "ended" });
     }
   }
 }
-function startNextRound() {
+async function startNextRound() {
   selected.clear();
   const nextRound = (game?.round || 1) + 1;
   if (localMode) {
@@ -513,29 +546,40 @@ function startNextRound() {
   if (isHost && currentRoom) {
     const names = Object.entries(currentRoom.players || {}).map(([id, p]) => ({ id, name: p.name }));
     game = initGame(makePlayers(names), nextRound);
-    updateRoom({ game, status: "playing", votes: {} });
+    lastSyncedGameJson = JSON.stringify(game);
+    await updateRoom({ game, status: "playing", votes: {} });
     show("game"); showRules(); renderGame();
   }
 }
 function backHome() {
   if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-  roomCode = null; game = null; localMode = false; rulesShown = false; selected.clear();
+  roomCode = null; game = null; currentRoom = null; localMode = false; isHost = false;
+  rulesShown = false; lastSyncedGameJson = ""; selected.clear();
+  $("nextRound").classList.add("hidden");
   show("title");
 }
 function firebaseCheck() {
-  if (!onlineReady) { alert("オンライン対戦を使うには、HTML内のfirebaseConfigを設定してください。"); return false; }
+  if (!onlineReady) {
+    alert(firebaseConfig.apiKey === "ここにapiKey"
+      ? "オンライン対戦を使うには、HTML内のfirebaseConfigを設定してください。"
+      : "Firebaseに接続できませんでした：" + (initError || "設定を確認してください"));
+    return false;
+  }
   return true;
 }
 async function uniqueCode() {
   for (let i = 0; i < 20; i++) {
     const c = String(Math.floor(1000 + Math.random() * 9000));
-    const s = await get(ref(db, `rooms/${c}`));
+    const s = await fb.get(fb.ref(db, `rooms/${c}`));
     if (!s.exists()) return c;
   }
   throw Error("ルーム番号を作成できませんでした");
 }
 async function createRoom() {
   if (!firebaseCheck()) return;
+  const btn = $("createRoomBtn");
+  btn.disabled = true;
+  $("createError").textContent = "ルームを作成中…";
   try {
     isHost = true; localMode = false;
     playerId = "p_" + Math.random().toString(36).slice(2, 10);
@@ -543,50 +587,82 @@ async function createRoom() {
     roomCode = await uniqueCode();
     const name = $("hostName").value.trim() || "ホスト";
     const max = +$("maxPlayers").value;
-    await set(ref(db, `rooms/${roomCode}`), {
+    await fb.set(fb.ref(db, `rooms/${roomCode}`), {
       host: playerId, maxPlayers: max, status: "waiting",
       players: { [playerId]: { name, joinedAt: Date.now(), ready: false } },
       createdAt: Date.now()
     });
+    $("createError").textContent = "";
     $("lobbyName").value = name;
     $("roomKey").textContent = roomCode;
     show("lobby");
     listenRoom();
   } catch (e) {
     $("createError").textContent = e.message;
+  } finally {
+    btn.disabled = false;
   }
 }
 function listenRoom() {
   if (roomUnsub) roomUnsub();
-  roomUnsub = onValue(ref(db, `rooms/${roomCode}`), snap => {
+  roomUnsub = fb.onValue(fb.ref(db, `rooms/${roomCode}`), snap => {
     const r = snap.val();
-    if (!r) return;
+    if (!r) {
+      alert("ルームが終了しました。");
+      backHome();
+      return;
+    }
     currentRoom = r;
     const players = Object.entries(r.players || {});
     const html = players.map(([id, p]) => `<div class="player"><span>${esc(p.name)} ${id === r.host ? "👑" : ""}</span><span class="status">接続済み</span></div>`).join("");
     $("playerList").innerHTML = html;
     $("lobbyStatus").textContent = players.length + "/" + r.maxPlayers + " 人が接続しています。";
     $("hostStart").disabled = !(isHost && players.length === r.maxPlayers);
+    if (!$("guestWait").classList.contains("hidden")) $("guestWaitList").innerHTML = html;
+
     if (r.status === "playing" && r.game) {
-      game = normalizeGame(r.game);
-      show("game");
-      if (!rulesShown) { rulesShown = true; showRules(); }
-      renderGame();
+      const json = JSON.stringify(r.game);
+      if (json !== lastSyncedGameJson || !game) {
+        lastSyncedGameJson = json;
+        game = normalizeGame(r.game);
+        selected.clear();
+        show("game");
+        if (!rulesShown) { rulesShown = true; showRules(); }
+        renderGame();
+      }
     }
     if (isHost && r.status === "result" && r.votes) {
       const ids = Object.keys(r.players || {});
       if (ids.length && ids.every(id => r.votes?.[id]?.yes !== undefined)) checkVotes();
     }
-    if (r.status === "result" && r.game) { game = normalizeGame(r.game); show("result"); renderResults(); }
-    if (r.status === "rematch") $("nextRound").classList.remove("hidden");
-    if (r.status === "ended") backHome();
-    if (!$("guestWait").classList.contains("hidden")) $("guestWaitList").innerHTML = html;
+    if (r.status === "result" && r.game) {
+      lastSyncedGameJson = JSON.stringify(r.game);
+      game = normalizeGame(r.game);
+      show("result");
+      renderResults();
+      const myVote = r.votes?.[playerId]?.yes;
+      if (myVote !== undefined) {
+        $("voteYesBtn").disabled = true;
+        $("voteNoBtn").disabled = true;
+        $("rematchStatus").textContent = "選択を送信しました。全員の選択を待っています…";
+      }
+    }
+    if (r.status === "rematch") {
+      $("rematchStatus").textContent = "全員が再戦に同意しました！";
+      if (isHost) $("nextRound").classList.remove("hidden");
+      else $("rematchStatus").textContent += " ホストが次のゲームを開始します。";
+    }
+    if (r.status === "ended") {
+      alert("対戦が終了しました。");
+      backHome();
+    }
   });
 }
-async function updateRoom(data) { if (db && roomCode) await update(ref(db, `rooms/${roomCode}`), data); }
+async function updateRoom(data) { if (db && roomCode) await fb.update(fb.ref(db, `rooms/${roomCode}`), data); }
 async function saveLobbyName() {
+  if (!db || !roomCode || !playerId) return;
   const name = $("lobbyName").value.trim() || "プレイヤー";
-  await update(ref(db, `rooms/${roomCode}/players/${playerId}`), { name });
+  await fb.update(fb.ref(db, `rooms/${roomCode}/players/${playerId}`), { name });
 }
 async function hostStartGame() {
   if (!isHost || !currentRoom) return;
@@ -595,6 +671,8 @@ async function hostStartGame() {
   const ps = makePlayers(entries.map(([id, p]) => ({ id, name: p.name })));
   game = initGame(ps, 1);
   rulesShown = true;
+  selected.clear();
+  lastSyncedGameJson = JSON.stringify(game);
   await updateRoom({ game, status: "playing", votes: {} });
   show("game"); showRules(); renderGame();
 }
@@ -602,8 +680,11 @@ async function joinRoom() {
   if (!firebaseCheck()) return;
   const code = $("guestKey").value.trim();
   if (!/^\d{4}$/.test(code)) { $("guestError").textContent = "4桁の数字を入力してください。"; return; }
+  const btn = $("joinRoomBtn");
+  btn.disabled = true;
+  $("guestError").textContent = "接続中…";
   try {
-    const s = await get(ref(db, `rooms/${code}`));
+    const s = await fb.get(fb.ref(db, `rooms/${code}`));
     if (!s.exists()) throw Error("ルームが見つかりません。");
     const r = s.val();
     if (r.status !== "waiting") throw Error("このルームは受付を終了しています。");
@@ -612,18 +693,27 @@ async function joinRoom() {
     playerId = "p_" + Math.random().toString(36).slice(2, 10);
     myPlayerId = playerId;
     const name = $("guestName").value.trim() || "ゲスト";
-    await set(ref(db, `rooms/${code}/players/${playerId}`), { name, joinedAt: Date.now(), ready: false });
+    await fb.set(fb.ref(db, `rooms/${code}/players/${playerId}`), { name, joinedAt: Date.now(), ready: false });
+    $("guestError").textContent = "";
     show("guestWait");
     listenRoom();
   } catch (e) {
     $("guestError").textContent = e.message;
+  } finally {
+    btn.disabled = false;
   }
 }
 async function leaveRoom() {
-  if (db && roomCode && playerId) await remove(ref(db, `rooms/${roomCode}/players/${playerId}`));
   if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-  roomCode = null;
-  show("title");
+  if (db && roomCode && playerId) {
+    try {
+      if (isHost) await fb.remove(fb.ref(db, `rooms/${roomCode}`));
+      else await fb.remove(fb.ref(db, `rooms/${roomCode}/players/${playerId}`));
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+  backHome();
 }
 function beginLocalTurn() {
   renderGame();
@@ -635,6 +725,34 @@ Object.assign(window, {
   voteRematch, startNextRound, backHome, createRoom, saveLobbyName, hostStartGame,
   joinRoom, leaveRoom
 });
+
+(async () => {
+  try {
+    if (firebaseConfig.apiKey === "ここにapiKey") {
+      updateOnlineBadge();
+      return;
+    }
+    const [{ initializeApp }, dbMod] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js")
+    ]);
+    const app = initializeApp(firebaseConfig);
+    db = dbMod.getDatabase(app);
+    fb = {
+      ref: dbMod.ref,
+      set: dbMod.set,
+      get: dbMod.get,
+      update: dbMod.update,
+      onValue: dbMod.onValue,
+      remove: dbMod.remove
+    };
+    onlineReady = true;
+  } catch (e) {
+    initError = e?.message || String(e);
+    console.warn("Firebase初期化失敗:", e);
+  }
+  updateOnlineBadge();
+})();
 </script>
 </body>
 </html>
