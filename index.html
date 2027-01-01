@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪 Ver1.1</title>
+<title>黄金大富豪 Ver1.0</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -216,13 +216,14 @@ const PEER_OPTIONS = {
 const $ = id => document.getElementById(id);
 
 const DEFAULT_RULES = {
-  lock: false,       // 初心者向け：デフォルトOFF
-  cut8: true,        // デフォルトON
-  jBack: true,       // デフォルトON（11バック）
-  jokerWild: true,   // ジョーカー併用（全札の代わり／4枚革命対応）
-  revolution: true,  // 革命
-  sequence: true,    // 階段
-  spade3: true       // スペ3返し
+  lock: false,          // 初心者向け：デフォルトOFF
+  cut8: true,           // デフォルトON
+  jBack: true,          // デフォルトON（11バック）
+  jokerWild: true,      // ジョーカー併用（全札の代わり／4枚革命対応）
+  suitTiebreak: false,  // 同数出し禁止のため、スート合計/最高スート比較はデフォルトOFF
+  revolution: true,     // 革命
+  sequence: true,       // 階段
+  spade3: true          // スペ3返し
 };
 
 const RULE_META = [
@@ -230,6 +231,7 @@ const RULE_META = [
   { key: "cut8", label: "8切り（8を含むと場が流れる）" },
   { key: "jBack", label: "11バック（J/11を含むと場が流れるまで逆転）" },
   { key: "jokerWild", label: "ジョーカー併用（他札の代わり・4枚革命OK）" },
+  { key: "suitTiebreak", label: "スート比較（同数時のマーク勝ち・通常は同数出し禁止）" },
   { key: "revolution", label: "革命（同じ数字4枚で強さ逆転）" },
   { key: "sequence", label: "階段（同マーク3枚以上の連番）" },
   { key: "spade3", label: "スペ3返し（JOKER単体に♠3で返せる）" }
@@ -406,7 +408,8 @@ function showRules() {
     r.revolution ? "革命：同じ数字4枚を出すと強さが逆転します。" : null,
     r.cut8 ? "8切り：8を含むカードで場が流れます。" : null,
     r.lock ? "縛り：同じマークが続くと、その場は同じマークのみ出せます。" : "縛り：OFF（初心者向け）",
-    r.jokerWild ? `ジョーカー併用 ${jokerSvg(true)}：他の札と組み合わせて出せ、全札の代わりになります。` : "ジョーカー併用：OFF（単体出しのみ）",
+    r.jokerWild ? `ジョーカー併用 ${jokerSvg(true)}：他の札と組み合わせて出せ、全札の代わりになります（1枚出しは常に最強、併用は通常ルールどおり数字判断）。` : "ジョーカー併用：OFF（1枚出しは常に最強）",
+    r.suitTiebreak ? "スート比較：ON（同数時はスート合計／最高スートで比較）" : "スート比較：OFF（同数出し禁止）",
     r.spade3 ? "スペ3返し：ジョーカー1枚に対してスペード3を出せます。" : null,
     r.sequence ? "階段：同じマークで3枚以上の連続した数字を出せます。" : null,
     r.jBack ? "11バック：J/11を含むカードで、場が流れるまで強さが逆転します。" : null,
@@ -429,7 +432,7 @@ function renderGame() {
   const r = game.rules || DEFAULT_RULES;
   $("roundLabel").textContent = "第" + (game.round || 1) + "ゲーム";
   $("turnLabel").textContent = "順番 " + (game.turn + 1) + "/" + game.order.length + "：" + (current()?.name || "");
-  $("lockLabel").textContent = "縛り：" + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "") + (r.jokerWild ? " / JOKER併用" : "");
+  $("lockLabel").textContent = "縛り：" + (r.lock ? (game.lockSuit || "なし") : "OFF") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / 11バック中" : "") + (r.suitTiebreak ? " / スート比較" : "");
   $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
   $("played").innerHTML = game.table?.cards?.map(c => cardHtml(c)).join("") || "—";
   $("gameMessage").textContent = game.message || "場にカードを出してください";
@@ -453,6 +456,12 @@ function selectedCards() {
   return p ? p.hand.filter(c => selected.has(c.id)) : [];
 }
 
+function suitScore(cards) {
+  const sum = cards.reduce((acc, c) => acc + (SUIT_ORDER[c.s] || 0), 0);
+  const max = Math.max(0, ...cards.map(c => SUIT_ORDER[c.s] || 0));
+  return { sum, max };
+}
+
 function classify(cards) {
   if (!cards.length) return null;
   const r = game?.rules || DEFAULT_RULES;
@@ -462,21 +471,24 @@ function classify(cards) {
   // ジョーカー併用OFFの場合は他札との組み合わせ不可
   if (jokers.length && normals.length && !r.jokerWild) return null;
 
+  const ss = suitScore(cards);
+
   if (cards.length === 1) {
     if (jokers.length === 1) {
-      return { count: 1, power: 99, suit: 5, seq: false, hasJoker: true, effectiveNumbers: [16] };
+      return { count: 1, power: 99, isSoloJoker: true, suitSum: 0, suitMax: 0, seq: false, hasJoker: true, effectiveNumbers: [16] };
     }
-    return { count: 1, power: rank(normals[0].n), suit: SUIT_ORDER[normals[0].s] || 0, seq: false, hasJoker: false, effectiveNumbers: [normals[0].n] };
+    return { count: 1, power: rank(normals[0].n), isSoloJoker: false, suitSum: ss.sum, suitMax: ss.max, seq: false, hasJoker: false, effectiveNumbers: [normals[0].n] };
   }
 
   const normalNumbers = [...new Set(normals.map(c => c.n))];
   if (normalNumbers.length === 1) {
     const baseNum = normalNumbers[0];
-    const suit = normals.length ? Math.max(...normals.map(c => SUIT_ORDER[c.s] || 0)) : 5;
     return {
       count: cards.length,
       power: rank(baseNum),
-      suit,
+      isSoloJoker: false,
+      suitSum: ss.sum,
+      suitMax: ss.max,
       seq: false,
       hasJoker: jokers.length > 0,
       effectiveNumbers: Array(cards.length).fill(baseNum)
@@ -500,7 +512,9 @@ function classify(cards) {
           return {
             count: cards.length,
             power: maxR,
-            suit: SUIT_ORDER[suit] || 0,
+            isSoloJoker: false,
+            suitSum: ss.sum,
+            suitMax: ss.max,
             seq: true,
             hasJoker: jokers.length > 0,
             effectiveNumbers: effNums
@@ -516,14 +530,34 @@ function beats(next, prev) {
   if (!prev) return true;
   if (!next || next.count !== prev.count) return false;
   const r = game?.rules || DEFAULT_RULES;
-  if (r.spade3 && next.count === 1 && prev.cards?.length === 1 && prev.cards[0].n === 16 && next.cards?.length === 1 && next.cards[0].n === 3 && next.cards[0].s === "♠") {
+
+  // スペ3返し（ジョーカー1枚出しに対して♠3で返せる）
+  if (r.spade3 && next.count === 1 && prev.isSoloJoker && next.cards?.length === 1 && next.cards[0].n === 3 && next.cards[0].s === "♠") {
     return true;
   }
+  // ジョーカー1枚出しはどの状況でも最強
+  if (next.count === 1 && next.isSoloJoker) {
+    return !prev.isSoloJoker;
+  }
+  if (prev.isSoloJoker) return false;
+
   let a = next.power, b = prev.power;
   const rev = !!((r.revolution && game.revolution) ^ (r.jBack && game.jBack));
   if (rev) { a = -a; b = -b; }
-  return a > b || (a === b && next.suit > prev.suit);
+
+  if (a > b) return true;
+  if (a < b) return false;
+
+  // 同数出しは原則禁止。suitTiebreak が ON の場合のみスート合計／最高スートで比較
+  if (!r.suitTiebreak) return false;
+  const nextSum = next.suitSum ?? suitScore(next.cards || []).sum;
+  const prevSum = prev.suitSum ?? suitScore(prev.cards || []).sum;
+  if (nextSum !== prevSum) return nextSum > prevSum;
+  const nextMax = next.suitMax ?? suitScore(next.cards || []).max;
+  const prevMax = prev.suitMax ?? suitScore(prev.cards || []).max;
+  return nextMax > prevMax;
 }
+
 function matchesLock(cards) {
   const r = game?.rules || DEFAULT_RULES;
   if (!r.lock || !game.lockSuit) return true;
@@ -539,7 +573,7 @@ function playSelected() {
   if (!c) { game.message = "その組み合わせは出せません。"; renderGame(); return; }
   c.cards = cards;
   if (!matchesLock(cards)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
-  if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください。"; renderGame(); return; }
+  if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください（同数出しは禁止です）。"; renderGame(); return; }
   if (localMode || isHost) applyPlay(myPlayerId, cards);
   else sendGuest({ type: "action", action: "play", cards });
 }
@@ -678,7 +712,6 @@ function cpuLoop() {
   const options = [];
   const hand = p.hand;
 
-  // 同数枚（ジョーカー併用含む）
   const byNum = new Map();
   hand.forEach(c => {
     if (c.s === "JOKER") return;
