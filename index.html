@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>黄金大富豪</title>
+<title>黄金大富豪 Ver1.0</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -62,7 +62,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 <body>
 <header>
   <div class="brand">LUCKY GOLD • NEW YEAR EDITION</div>
-  <h1>黄金 大富豪</h1>
+  <h1>黄金 大富豪 Ver1.0</h1>
   <div class="subtitle">運と戦略で、頂点をつかめ。</div>
 </header>
 <main>
@@ -192,7 +192,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button style="width:100%" onclick="closeModal()">OK</button>
   </div>
 </div>
-<div class="foot">黄金大富豪 • PeerJS P2P対応</div>
+<div class="foot">黄金大富豪 Ver1.0 • PeerJS P2P対応</div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
@@ -473,7 +473,6 @@ function passTurn() {
   else sendGuest({ type: "action", action: "pass" });
 }
 
-// 通常の次手番へ必ず進める（同一個人には戻さない）
 function advanceTurnFrom(fromId) {
   const aliveIds = alive();
   if (!aliveIds.length) return;
@@ -487,11 +486,9 @@ function advanceTurnFrom(fromId) {
       return;
     }
   }
-  // 全員パス扱いになった場合は場流し
   clearTableTo(fromId);
 }
 
-// 場流し後：ownerId が生存していればそこから、上がっていれば次の生存者から開始
 function clearTableTo(ownerId) {
   game.table = null;
   game.passed = [];
