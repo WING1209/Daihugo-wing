@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#761b1b">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>黄金大富豪</title>
 <style>
 :root{--red:#7b171b;--red2:#a92b2b;--gold:#f5cf68;--gold2:#b77a18;--cream:#fff4d6;--ink:#351b12;--green:#075b42}
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:radial-gradient(circle at top,#a83b2d,#4d1017 72%);color:var(--cream);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;min-height:100dvh}
 button,input,select{font:inherit}
-button{border:1px solid #f7d77d;border-radius:14px;padding:13px 16px;background:linear-gradient(145deg,#ffe79a,#c58a27);color:#4b210d;font-weight:900;box-shadow:0 4px 0 #74420d;cursor:pointer}
+button{border:1px solid #f7d77d;border-radius:14px;padding:13px 16px;background:linear-gradient(145deg,#ffe79a,#c58a27);color:#4b210d;font-weight:900;box-shadow:0 4px 0 #74420d;cursor:pointer;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(2px);box-shadow:0 2px 0 #74420d}
 button:disabled{opacity:.4;cursor:not-allowed}
 input,select{width:100%;padding:13px;border:1px solid #d5aa4d;border-radius:12px;background:#fff9e9;color:#351b12}
 header{text-align:center;padding:17px 12px 8px}
@@ -25,7 +27,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .stack{display:grid;gap:12px}
 .hidden{display:none!important}
 .muted{color:#e7cda0;font-size:13px}
-.err{color:#ffb4a2;font-size:13px;font-weight:700;min-height:18px}
+.err{color:#ffb4a2;font-size:13px;font-weight:700;min-height:18px;white-space:pre-line}
 .center{text-align:center}
 .key{font-size:42px;letter-spacing:.24em;font-weight:900;color:#ffe28c;text-align:center;padding:10px}
 .player{display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #ffffff22}
@@ -35,7 +37,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 .seats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seat{background:#0003;border:1px solid #ffffff45;border-radius:12px;padding:10px;text-align:center;min-height:65px}
 .played{min-height:110px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.cards{display:flex;gap:7px;overflow-x:auto;padding:14px 2px 18px;min-height:112px}
+.cards{display:flex;gap:7px;overflow-x:auto;padding:14px 2px 18px;min-height:112px;-webkit-overflow-scrolling:touch}
 .card{flex:0 0 57px;height:83px;background:#fffdf6;color:#171717;border-radius:9px;border:1px solid #ddd;box-shadow:0 3px 5px #0005;display:flex;flex-direction:column;justify-content:space-between;padding:5px;font-weight:900;cursor:pointer;user-select:none}
 .card.red{color:#c3232d}
 .card.selected{transform:translateY(-10px);outline:3px solid #ffd45c}
@@ -130,6 +132,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <label>接続キー（4桁）<input id="guestKey" inputmode="numeric" maxlength="4" placeholder="例：4821"></label>
     <button id="joinRoomBtn" onclick="joinRoom()">ルームに接続</button>
     <div id="guestError" class="err"></div>
+    <p class="muted">※ 接続できない場合、片方がモバイル回線（4G/5G）なら別回線へ切替、または広告ブロッカー/VPNをOFFにしてお試しください。</p>
     <button class="secondary" onclick="show('mode')">戻る</button>
   </section>
 
@@ -144,6 +147,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <div class="row">
       <span class="pill" id="roundLabel">第1ゲーム</span>
       <span class="pill" id="turnLabel">順番を決定中</span>
+      <span class="pill" id="lockLabel">縛り：なし</span>
     </div>
     <div class="table">
       <div id="seats" class="seats"></div>
@@ -185,26 +189,31 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
-const PEER_PREFIX = "gold-daifugo-";
+const PEER_PREFIX = "gold-daifugo-v1-";
 const PEER_OPTIONS = {
   debug: 1,
   config: {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun.cloudflare.com:3478" }
-    ]
+      { urls: "stun:stun.cloudflare.com:3478" },
+      { urls: "stun:stun.services.mozilla.com:3478" }
+    ],
+    iceTransportPolicy: "all"
   }
 };
 const $ = id => document.getElementById(id);
 
 let peer = null;
-let hostConns = new Map(); // playerId -> DataConnection (host側)
-let guestConn = null;    // DataConnection (guest側)
+let hostConns = new Map();
+let guestConn = null;
 let roomCode = null, playerId = null, myPlayerId = null, isHost = false, localMode = false;
 let game = null, selected = new Set(), rulesShown = false;
 let roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
 let createRetries = 0;
+let joinTimer = null;
+let joinRetries = 0;
+let pendingState = null;
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
@@ -271,8 +280,11 @@ function cardHtml(c, clickable = false) {
   const red = c.s === "♥" || c.s === "♦";
   return `<div class="card ${red ? "red" : ""} ${selected.has(c.id) ? "selected" : ""}" ${clickable ? `onclick="toggleCard('${c.id}')"` : ""}><small>${c.s === "JOKER" ? "🃏" : c.s}</small><span>${cardText(c)}</span><small>${c.s === "JOKER" ? "" : c.s}</small></div>`;
 }
-function sortCards(a) {
-  return [...a].sort((x, y) => rank(x.n) - rank(y.n) || ((SUIT_ORDER[y.s] || 0) - (SUIT_ORDER[x.s] || 0)));
+function sortCards(a, rev = false) {
+  return [...a].sort((x, y) => {
+    const d = rev ? (rank(y.n) - rank(x.n)) : (rank(x.n) - rank(y.n));
+    return d || ((SUIT_ORDER[y.s] || 0) - (SUIT_ORDER[x.s] || 0));
+  });
 }
 function makePlayers(names) {
   return names.map((p, i) => ({ id: p.id || "p" + i, name: p.name, hand: [], cpu: !!p.cpu, place: null, passed: false }));
@@ -281,7 +293,7 @@ function deal(players) {
   const deck = shuffle(makeDeck());
   players.forEach(p => { p.hand = []; p.place = null; p.passed = false; });
   deck.forEach((c, i) => players[i % players.length].hand.push(c));
-  players.forEach(p => { p.hand = sortCards(p.hand); });
+  players.forEach(p => { p.hand = sortCards(p.hand, false); });
 }
 function initGame(players, round = 1) {
   deal(players);
@@ -328,6 +340,7 @@ function renderGame() {
   const p = localPlayer();
   $("roundLabel").textContent = "第" + (game.round || 1) + "ゲーム";
   $("turnLabel").textContent = "順番 " + (game.turn + 1) + "/" + game.order.length + "：" + (current()?.name || "");
+  $("lockLabel").textContent = "縛り：" + (game.lockSuit || "なし") + (game.revolution ? " / 革命中" : "") + (game.jBack ? " / バック中" : "");
   $("seats").innerHTML = game.players.map(x => `<div class="seat"><b>${esc(x.name)}</b><br><span class="muted">${x.place ? x.place + "位" : x.hand.length + "枚"}</span>${x.id === current()?.id ? "<br><span class='status'>▶ 手番</span>" : ""}</div>`).join("");
   $("played").innerHTML = game.table?.cards?.map(c => cardHtml(c)).join("") || "—";
   $("gameMessage").textContent = game.message || "場にカードを出してください";
@@ -341,7 +354,7 @@ function renderGame() {
 
 function sortHand() {
   const p = localPlayer();
-  if (p) p.hand = sortCards(p.hand);
+  if (p) p.hand = sortCards(p.hand, !!(game?.revolution ^ game?.jBack));
   renderGame();
 }
 function selectedCards() {
@@ -354,7 +367,7 @@ function classify(cards) {
   const counts = {};
   ns.forEach(n => counts[n] = (counts[n] || 0) + 1);
   const unique = Object.keys(counts).map(Number).sort((a, b) => a - b);
-  const isSeq = cards.length >= 3 && cards.every(c => c.s === cards[0].s) && unique.length === cards.length && unique.every((n, i) => i === 0 || n === unique[i - 1] + 1);
+  const isSeq = cards.length >= 3 && cards.every(c => c.s === cards[0].s && c.s !== "JOKER") && unique.length === cards.length && unique.every((n, i) => i === 0 || n === unique[i - 1] + 1);
   if (cards.length === 1) return { count: 1, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: SUIT_ORDER[cards[0].s] || 0, seq: false };
   if (unique.length === 1) return { count: cards.length, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: Math.max(...cards.map(c => SUIT_ORDER[c.s] || 0)), seq: false };
   if (isSeq) return { count: cards.length, power: Math.max(...unique.map(rank)), suit: SUIT_ORDER[cards[0].s], seq: true };
@@ -365,9 +378,13 @@ function beats(next, prev) {
   if (!next || next.count !== prev.count) return false;
   if (next.count === 1 && prev.cards?.[0]?.n === 16 && next.cards?.[0]?.n === 3 && next.cards?.[0]?.s === "♠") return true;
   let a = next.power, b = prev.power;
-  if (game.revolution) { a = -a; b = -b; }
-  if (game.jBack) { a = -a; b = -b; }
+  if (game.revolution ^ game.jBack) { a = -a; b = -b; }
   return a > b || (a === b && next.suit > prev.suit);
+}
+function matchesLock(cards) {
+  if (!game.lockSuit) return true;
+  const nonJoker = cards.filter(c => c.s !== "JOKER");
+  return nonJoker.every(c => c.s === game.lockSuit);
 }
 
 function playSelected() {
@@ -376,7 +393,7 @@ function playSelected() {
   const c = classify(cards);
   if (!c) { game.message = "その組み合わせは出せません。"; renderGame(); return; }
   c.cards = cards;
-  if (game.lockSuit && cards.some(x => x.s !== game.lockSuit)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
+  if (!matchesLock(cards)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
   if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください。"; renderGame(); return; }
   if (localMode || isHost) applyPlay(myPlayerId, cards);
   else sendGuest({ type: "action", action: "play", cards });
@@ -393,6 +410,11 @@ function applyPlay(id, cards) {
   if (!p || p.place) return;
   const c = classify(cards);
   c.cards = cards;
+  const prevSuits = game.table?.cards?.map(x => x.s).filter(s => s !== "JOKER") || [];
+  const nextSuits = cards.map(x => x.s).filter(s => s !== "JOKER");
+  if (!game.lockSuit && prevSuits.length && nextSuits.length && prevSuits.every(s => nextSuits.includes(s))) {
+    game.lockSuit = nextSuits[0];
+  }
   p.hand = p.hand.filter(x => !cards.some(y => y.id === x.id));
   p.passed = false;
   game.table = { ...c, owner: id, cards };
@@ -401,7 +423,7 @@ function applyPlay(id, cards) {
   if (cards.some(x => x.n === 11)) game.jBack = !game.jBack;
   if (cards.some(x => x.n === 8)) { game.message = "8切り！場が流れます。"; advanceAfterClear(id); }
   else if (cards.some(x => x.n === 11)) { game.message = "J/11バック！"; advanceTurn(); }
-  else { game.message = p.name + " がカードを出しました。"; advanceTurn(); }
+  else { game.message = p.name + " がカードを出しました。" + (game.lockSuit ? `（${game.lockSuit}縛り）` : ""); advanceTurn(); }
   if (!p.hand.length) {
     p.place = game.finished.length + 1;
     game.finished.push(id);
@@ -425,6 +447,7 @@ function doPass(id) {
   if (game.passed.length >= alive().length - 1) {
     const owner = game.table?.owner;
     game.table = null; game.passed = []; game.lockSuit = null; game.jBack = false;
+    game.players.forEach(x => x.passed = false);
     game.message = "場が流れました。";
     game.turn = owner ? game.order.indexOf(owner) : (game.turn + 1) % game.order.length;
   } else {
@@ -434,6 +457,7 @@ function doPass(id) {
 }
 function advanceAfterClear(id) {
   game.table = null; game.passed = []; game.lockSuit = null; game.jBack = false;
+  game.players.forEach(x => x.passed = false);
   game.turn = game.order.indexOf(id);
   persistAndRender();
 }
@@ -464,7 +488,7 @@ function cpuLoop() {
       const cards = [p.hand[i]];
       if (j !== i) cards.push(p.hand[j]);
       const c = classify(cards);
-      if (c) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
+      if (c && matchesLock(cards)) { c.cards = cards; if (beats(c, game.table)) options.push(cards); }
     }
   }
   if (!game.table) for (let i = 0; i < p.hand.length; i++) options.push([p.hand[i]]);
@@ -546,6 +570,7 @@ function startNextRound() {
 }
 
 function cleanupPeer() {
+  if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
   hostConns.forEach(conn => { try { conn.close(); } catch (_) {} });
   hostConns.clear();
   if (guestConn) { try { guestConn.close(); } catch (_) {} guestConn = null; }
@@ -555,7 +580,7 @@ function cleanupPeer() {
 function backHome() {
   cleanupPeer();
   roomCode = null; playerId = null; myPlayerId = null; isHost = false; localMode = false;
-  game = null; rulesShown = false; selected.clear(); createRetries = 0;
+  game = null; rulesShown = false; selected.clear(); createRetries = 0; joinRetries = 0; pendingState = null;
   roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
   show("title");
 }
@@ -637,8 +662,20 @@ function createRoom(retry = false) {
     show("lobby");
     renderLobbyLists(roomState);
   });
+  peer.on("disconnected", () => {
+    if (isHost && peer && !peer.destroyed) {
+      $("lobbyStatus").textContent = "シグナリング再接続中…";
+      try { peer.reconnect(); } catch (_) {}
+    }
+  });
   peer.on("connection", conn => {
+    conn.on("open", () => {
+      conn.send({ type: "state", state: roomState });
+    });
     conn.on("data", msg => handleHostMessage(conn, msg));
+    conn.on("error", err => {
+      $("lobbyStatus").textContent = "ゲスト通信エラー: " + (err?.type || err?.message || err);
+    });
     conn.on("close", () => {
       for (const [pid, c] of hostConns.entries()) {
         if (c === conn) {
@@ -691,7 +728,7 @@ function handleHostMessage(conn, msg) {
       const c = classify(validCards);
       if (c && validCards.length === msg.cards.length) {
         c.cards = validCards;
-        if ((!game.lockSuit || validCards.every(x => x.s === game.lockSuit)) && beats(c, game.table)) {
+        if (matchesLock(validCards) && beats(c, game.table)) {
           applyPlay(msg.playerId, validCards);
         }
       }
@@ -736,33 +773,47 @@ function hostStartGame() {
   applyRoomState(roomState);
 }
 
-function joinRoom() {
+function joinRoom(isRetry = false) {
   if (typeof Peer === "undefined") { $("guestError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
   const code = $("guestKey").value.trim();
   if (!/^\d{4}$/.test(code)) { $("guestError").textContent = "4桁の数字を入力してください。"; return; }
 
   cleanupPeer();
-  $("guestError").textContent = "";
+  if (!isRetry) {
+    $("guestError").textContent = "";
+    joinRetries = 0;
+  }
   $("joinRoomBtn").disabled = true;
 
-  localMode = false; isHost = false; rulesShown = false; roomCode = code;
+  localMode = false; isHost = false; rulesShown = false; roomCode = code; pendingState = null;
   const name = $("guestName").value.trim() || "ゲスト";
 
   peer = new Peer(PEER_OPTIONS);
   peer.on("open", () => {
-    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: "json" });
     guestConn = conn;
-    const timer = setTimeout(() => {
+    joinTimer = setTimeout(() => {
+      if (guestConn?.open) return;
+      if (joinRetries < 2) {
+        joinRetries++;
+        $("guestError").textContent = `接続再試行中（${joinRetries}/2）…`;
+        joinRoom(true);
+        return;
+      }
       $("joinRoomBtn").disabled = false;
-      $("guestError").textContent = "接続タイムアウト。別回線（Wi-Fi/4G・5G）やキーを確認してください。";
-    }, 12000);
+      $("guestError").textContent = "接続タイムアウト。ホストがルーム画面を開いているか確認し、別回線（Wi-Fi/4G・5G）もお試しください。";
+    }, 10000);
 
     conn.on("open", () => {
-      clearTimeout(timer);
+      if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
       conn.send({ type: "join", name });
       $("joinRoomBtn").disabled = false;
       show("guestWait");
       $("guestWaitStatus").textContent = "接続完了。ホストの開始を待っています…";
+      if (pendingState) {
+        applyRoomState(pendingState);
+        pendingState = null;
+      }
     });
     conn.on("data", msg => {
       if (!msg) return;
@@ -773,24 +824,31 @@ function joinRoom() {
         $("guestError").textContent = msg.message;
         show("guest");
       } else if (msg.type === "state") {
+        if (!myPlayerId) pendingState = msg.state;
         applyRoomState(msg.state);
       }
     });
     conn.on("close", () => {
-      clearTimeout(timer);
+      if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
       if (roomCode && !isHost) {
+        $("joinRoomBtn").disabled = false;
         $("guestWaitStatus").textContent = "ホストとの接続が切れました。";
       }
     });
     conn.on("error", err => {
-      clearTimeout(timer);
+      if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
       $("joinRoomBtn").disabled = false;
       $("guestError").textContent = "接続失敗: " + (err?.type || err?.message || err);
     });
   });
   peer.on("error", err => {
+    if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
     $("joinRoomBtn").disabled = false;
-    $("guestError").textContent = "通信初期化失敗: " + (err?.type || err?.message || err);
+    const type = err?.type || err?.message || String(err);
+    const hint = type === "peer-unavailable"
+      ? "指定された4桁キーのルームが見つかりません（ホスト退出またはキー間違い）。"
+      : "通信初期化失敗: " + type;
+    $("guestError").textContent = hint;
   });
 }
 
