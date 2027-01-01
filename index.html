@@ -186,6 +186,16 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
 const PEER_PREFIX = "gold-daifugo-";
+const PEER_OPTIONS = {
+  debug: 1,
+  config: {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun.cloudflare.com:3478" }
+    ]
+  }
+};
 const $ = id => document.getElementById(id);
 
 let peer = null;
@@ -194,6 +204,7 @@ let guestConn = null;    // DataConnection (guest側)
 let roomCode = null, playerId = null, myPlayerId = null, isHost = false, localMode = false;
 let game = null, selected = new Set(), rulesShown = false;
 let roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
+let createRetries = 0;
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
@@ -285,6 +296,12 @@ function current() { return game?.players.find(p => p.id === game.order[game.tur
 function alive() { return game.order.filter(id => { const p = game.players.find(x => x.id === id); return p && p.hand.length && !p.place; }); }
 function localPlayer() { return game?.players.find(p => p.id === myPlayerId); }
 
+function sendGuest(payload) {
+  if (!guestConn || !guestConn.open) return false;
+  guestConn.send({ ...payload, playerId });
+  return true;
+}
+
 function startSolo() {
   cleanupPeer();
   localMode = true; isHost = true; playerId = "human"; myPlayerId = "human"; selected.clear(); rulesShown = false;
@@ -362,13 +379,13 @@ function playSelected() {
   if (game.lockSuit && cards.some(x => x.s !== game.lockSuit)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
   if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください。"; renderGame(); return; }
   if (localMode || isHost) applyPlay(myPlayerId, cards);
-  else guestConn?.send({ type: "action", action: "play", cards });
+  else sendGuest({ type: "action", action: "play", cards });
 }
 
 function passTurn() {
   if (current()?.id !== myPlayerId) return;
   if (localMode || isHost) doPass(myPlayerId);
-  else guestConn?.send({ type: "action", action: "pass" });
+  else sendGuest({ type: "action", action: "pass" });
 }
 
 function applyPlay(id, cards) {
@@ -485,7 +502,7 @@ function voteRematch(yes) {
     $("rematchStatus").textContent = "選択を送信しました。全員の選択を待っています。";
     checkVotesHost();
   } else {
-    guestConn?.send({ type: "vote", yes });
+    sendGuest({ type: "vote", yes });
     $("rematchStatus").textContent = "選択を送信しました。ホストを含む全員の選択を待っています。";
   }
 }
@@ -538,7 +555,7 @@ function cleanupPeer() {
 function backHome() {
   cleanupPeer();
   roomCode = null; playerId = null; myPlayerId = null; isHost = false; localMode = false;
-  game = null; rulesShown = false; selected.clear();
+  game = null; rulesShown = false; selected.clear(); createRetries = 0;
   roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
   show("title");
 }
@@ -591,10 +608,13 @@ function applyRoomState(state) {
   }
 }
 
-function createRoom() {
+function createRoom(retry = false) {
   if (typeof Peer === "undefined") { $("createError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
   cleanupPeer();
-  $("createError").textContent = "";
+  if (!retry) {
+    $("createError").textContent = "";
+    createRetries = 0;
+  }
   $("createRoomBtn").disabled = true;
 
   localMode = false; isHost = true; rulesShown = false;
@@ -609,7 +629,7 @@ function createRoom() {
     game: null, votes: {}
   };
 
-  peer = new Peer(PEER_PREFIX + code);
+  peer = new Peer(PEER_PREFIX + code, PEER_OPTIONS);
   peer.on("open", () => {
     $("roomKey").textContent = code;
     $("lobbyName").value = name;
@@ -630,6 +650,11 @@ function createRoom() {
     });
   });
   peer.on("error", err => {
+    if (err?.type === "unavailable-id" && createRetries < 5) {
+      createRetries++;
+      createRoom(true);
+      return;
+    }
     $("createRoomBtn").disabled = false;
     $("createError").textContent = "ルーム作成失敗: " + (err?.type || err?.message || err);
   });
@@ -692,8 +717,8 @@ function saveLobbyName() {
   if (isHost) {
     roomState.players[playerId].name = name;
     broadcastRoom();
-  } else if (guestConn?.open) {
-    guestConn.send({ type: "rename", playerId, name });
+  } else {
+    sendGuest({ type: "rename", name });
   }
 }
 
@@ -723,27 +748,27 @@ function joinRoom() {
   localMode = false; isHost = false; rulesShown = false; roomCode = code;
   const name = $("guestName").value.trim() || "ゲスト";
 
-  peer = new Peer();
+  peer = new Peer(PEER_OPTIONS);
   peer.on("open", () => {
     const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
     guestConn = conn;
     const timer = setTimeout(() => {
       $("joinRoomBtn").disabled = false;
-      $("guestError").textContent = "接続タイムアウト。キーを確認してください。";
-    }, 10000);
+      $("guestError").textContent = "接続タイムアウト。別回線（Wi-Fi/4G・5G）やキーを確認してください。";
+    }, 12000);
 
     conn.on("open", () => {
       clearTimeout(timer);
       conn.send({ type: "join", name });
       $("joinRoomBtn").disabled = false;
       show("guestWait");
+      $("guestWaitStatus").textContent = "接続完了。ホストの開始を待っています…";
     });
     conn.on("data", msg => {
       if (!msg) return;
       if (msg.type === "welcome") {
         playerId = msg.playerId;
         myPlayerId = msg.playerId;
-        conn.metadata = { playerId };
       } else if (msg.type === "error") {
         $("guestError").textContent = msg.message;
         show("guest");
@@ -771,21 +796,10 @@ function joinRoom() {
 
 function leaveRoom() {
   if (!isHost && guestConn?.open && playerId) {
-    try { guestConn.send({ type: "leave", playerId }); } catch (_) {}
+    try { sendGuest({ type: "leave" }); } catch (_) {}
   }
   backHome();
 }
-
-// ゲスト送信時に自分の playerId を付与
-const origGuestSend = () => guestConn;
-setInterval(() => {
-  if (!isHost && guestConn && playerId && !guestConn._wrapped) {
-    const rawSend = guestConn.send.bind(guestConn);
-    guestConn.send = data => rawSend({ ...data, playerId });
-    guestConn._wrapped = true;
-  }
-}, 200);
-void origGuestSend;
 </script>
 </body>
 </html>
