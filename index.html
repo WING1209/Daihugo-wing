@@ -278,6 +278,7 @@ function normalizeGame(g) {
   g.rules = { ...DEFAULT_RULES, ...(g.rules || {}) };
   g.players = (g.players || []).map(p => ({ ...p, hand: p.hand || [], place: p.place ?? null, passed: !!p.passed }));
   g.order = g.order || [];
+  if (typeof g.turn !== "number" || g.turn < 0 || g.turn >= g.order.length) g.turn = 0;
   g.passed = g.passed || [];
   g.finished = g.finished || [];
   g.ready = g.ready || {};
@@ -412,7 +413,9 @@ function renderGame() {
 
 function sortHand() {
   const p = localPlayer();
-  if (p) p.hand = sortCards(p.hand, !!(game?.revolution ^ game?.jBack));
+  const r = game?.rules || DEFAULT_RULES;
+  const rev = !!((r.revolution && game?.revolution) ^ (r.jBack && game?.jBack));
+  if (p) p.hand = sortCards(p.hand, rev);
   renderGame();
 }
 function selectedCards() {
@@ -426,10 +429,13 @@ function classify(cards) {
   const counts = {};
   ns.forEach(n => counts[n] = (counts[n] || 0) + 1);
   const unique = Object.keys(counts).map(Number).sort((a, b) => a - b);
-  const isSeq = r.sequence && cards.length >= 3 && cards.every(c => c.s === cards[0].s && c.s !== "JOKER") && unique.length === cards.length && unique.every((n, i) => i === 0 || n === unique[i - 1] + 1);
+  const ranks = cards.map(c => rank(c.n)).sort((a, b) => a - b);
+  const uniqueRanks = [...new Set(ranks)];
+  const isSeq = r.sequence && cards.length >= 3 && cards.every(c => c.s === cards[0].s && c.s !== "JOKER") &&
+    uniqueRanks.length === cards.length && uniqueRanks.every((rk, i) => i === 0 || rk === uniqueRanks[i - 1] + 1);
   if (cards.length === 1) return { count: 1, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: SUIT_ORDER[cards[0].s] || 0, seq: false };
   if (unique.length === 1) return { count: cards.length, power: cards[0].n === 16 ? 99 : rank(cards[0].n), suit: Math.max(...cards.map(c => SUIT_ORDER[c.s] || 0)), seq: false };
-  if (isSeq) return { count: cards.length, power: Math.max(...unique.map(rank)), suit: SUIT_ORDER[cards[0].s], seq: true };
+  if (isSeq) return { count: cards.length, power: Math.max(...uniqueRanks), suit: SUIT_ORDER[cards[0].s], seq: true };
   return null;
 }
 function beats(next, prev) {
@@ -438,7 +444,8 @@ function beats(next, prev) {
   const r = game?.rules || DEFAULT_RULES;
   if (r.spade3 && next.count === 1 && prev.cards?.[0]?.n === 16 && next.cards?.[0]?.n === 3 && next.cards?.[0]?.s === "♠") return true;
   let a = next.power, b = prev.power;
-  if (game.revolution ^ game.jBack) { a = -a; b = -b; }
+  const rev = !!((r.revolution && game.revolution) ^ (r.jBack && game.jBack));
+  if (rev) { a = -a; b = -b; }
   return a > b || (a === b && next.suit > prev.suit);
 }
 function matchesLock(cards) {
@@ -466,14 +473,11 @@ function passTurn() {
   else sendGuest({ type: "action", action: "pass" });
 }
 
-function resolveNextTurn(preferredId = null) {
+// 通常の次手番へ必ず進める（同一個人には戻さない）
+function advanceTurnFrom(fromId) {
   const aliveIds = alive();
   if (!aliveIds.length) return;
-  if (preferredId && aliveIds.includes(preferredId)) {
-    game.turn = game.order.indexOf(preferredId);
-    return;
-  }
-  const startIdx = preferredId ? game.order.indexOf(preferredId) : game.turn;
+  const startIdx = Math.max(0, game.order.indexOf(fromId));
   for (let offset = 1; offset <= game.order.length; offset++) {
     const idx = (startIdx + offset) % game.order.length;
     const pid = game.order[idx];
@@ -484,16 +488,23 @@ function resolveNextTurn(preferredId = null) {
     }
   }
   // 全員パス扱いになった場合は場流し
-  clearTableTo(preferredId);
+  clearTableTo(fromId);
 }
 
+// 場流し後：ownerId が生存していればそこから、上がっていれば次の生存者から開始
 function clearTableTo(ownerId) {
   game.table = null;
   game.passed = [];
   game.lockSuit = null;
   game.jBack = false;
-  game.players.forEach(x => x.passed = false);
-  resolveNextTurn(ownerId);
+  game.players.forEach(x => { if (!x.place) x.passed = false; });
+  const aliveIds = alive();
+  if (!aliveIds.length) return;
+  if (ownerId && aliveIds.includes(ownerId)) {
+    game.turn = game.order.indexOf(ownerId);
+    return;
+  }
+  advanceTurnFrom(ownerId || game.order[game.turn]);
 }
 
 function applyPlay(id, cards) {
@@ -542,9 +553,9 @@ function applyPlay(id, cards) {
     clearTableTo(id);
   } else if (r.jBack && cards.some(x => x.n === 11)) {
     game.message = "11バック！";
-    resolveNextTurn(id);
+    advanceTurnFrom(id);
   } else {
-    resolveNextTurn(id);
+    advanceTurnFrom(id);
   }
   persistAndRender();
 }
@@ -562,7 +573,7 @@ function doPass(id) {
     game.message = "場が流れました。";
     clearTableTo(owner);
   } else {
-    resolveNextTurn(id);
+    advanceTurnFrom(id);
   }
   persistAndRender();
 }
@@ -586,7 +597,7 @@ function scheduleCpu() {
 function cpuLoop() {
   if (!localMode || !game || !game.started || current()?.cpu !== true) return;
   const p = current();
-  if (!p || p.place) { resolveNextTurn(p?.id); renderGame(); return; }
+  if (!p || p.place) { advanceTurnFrom(p?.id); renderGame(); return; }
   const options = [];
   for (let i = 0; i < p.hand.length; i++) {
     for (let j = i; j < p.hand.length; j++) {
@@ -657,6 +668,9 @@ function checkVotesHost() {
 function startNextRound() {
   selected.clear();
   $("nextRound").classList.add("hidden");
+  $("voteYesBtn").disabled = false;
+  $("voteNoBtn").disabled = false;
+  $("rematchStatus").textContent = "再戦または終了を選択してください。";
   const nextRound = (game?.round || 1) + 1;
   const rules = game?.rules || roomState.rules || selectedRules;
   if (localMode) {
