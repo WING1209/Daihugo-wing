@@ -66,7 +66,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <p class="big">新春・黄金大富豪</p>
     <p class="muted">最大4人で遊べる大富豪カードゲーム</p>
     <button style="width:100%;font-size:19px" onclick="show('mode')">ゲームスタート</button>
-    <p class="muted" id="onlineBadge">オンライン状態を確認中…</p>
+    <p class="muted">一人プレイはすぐ遊べます。マルチ対戦は PeerJS（P2P）で接続します。</p>
   </section>
 
   <section id="mode" class="panel hidden stack">
@@ -98,7 +98,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
   </section>
 
   <section id="multiHost" class="panel hidden stack">
-    <h2>オンラインルーム作成</h2>
+    <h2>オンラインルーム作成（PeerJS）</h2>
     <label>対戦人数
       <select id="maxPlayers">
         <option value="2">2人</option>
@@ -125,7 +125,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
   </section>
 
   <section id="guest" class="panel hidden stack">
-    <h2>ゲスト参加</h2>
+    <h2>ゲスト参加（PeerJS）</h2>
     <label>プレイヤー名<input id="guestName" maxlength="12" placeholder="プレイヤー名"></label>
     <label>接続キー（4桁）<input id="guestKey" inputmode="numeric" maxlength="4" placeholder="例：4821"></label>
     <button id="joinRoomBtn" onclick="joinRoom()">ルームに接続</button>
@@ -135,7 +135,7 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
 
   <section id="guestWait" class="panel hidden stack">
     <h2>ホストの操作を待っています</h2>
-    <div class="notice">ルームに接続しました。ホストが全員の準備を確認して開始します。</div>
+    <div id="guestWaitStatus" class="notice">ルームに接続しました。ホストが全員の準備を確認して開始します。</div>
     <div id="guestWaitList"></div>
     <button class="secondary" onclick="leaveRoom()">退出</button>
   </section>
@@ -181,46 +181,19 @@ main{width:min(720px,100%);margin:auto;padding:10px 14px 35px}
     <button style="width:100%" onclick="closeModal()">OK</button>
   </div>
 </div>
-<div class="foot">黄金大富豪 • スマートフォン向け</div>
+<div class="foot">黄金大富豪 • PeerJS P2P対応</div>
 
-<!-- Firebaseを使う場合は、下のfirebaseConfigをFirebase ConsoleのWebアプリ設定で置き換えてください。 -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, set, get, update, onValue, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-
-const firebaseConfig = {
-  apiKey: "ここにapiKey",
-  authDomain: "ここにprojectId.firebaseapp.com",
-  databaseURL: "https://ここにprojectId-default-rtdb.firebaseio.com",
-  projectId: "ここにprojectId",
-  storageBucket: "ここにprojectId.appspot.com",
-  messagingSenderId: "ここにmessagingSenderId",
-  appId: "ここにappId"
-};
-
-let db = null, onlineReady = false, initError = "";
-try {
-  const hasConfig =
-    firebaseConfig.apiKey &&
-    !firebaseConfig.apiKey.startsWith("ここに") &&
-    firebaseConfig.databaseURL &&
-    firebaseConfig.databaseURL.startsWith("https://") &&
-    !firebaseConfig.databaseURL.includes("ここにprojectId");
-  if (hasConfig) {
-    const app = initializeApp(firebaseConfig);
-    db = getDatabase(app);
-    onlineReady = true;
-  } else {
-    initError = "firebaseConfig が未設定です（一人プレイのみ利用可能）。";
-  }
-} catch (e) {
-  initError = "Firebase初期化エラー: " + (e?.message || e);
-  console.warn(e);
-}
-
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+const PEER_PREFIX = "gold-daifugo-";
 const $ = id => document.getElementById(id);
-let roomCode = null, playerId = null, isHost = false, roomUnsub = null, myPlayerRef = null;
-let game = null, selected = new Set(), localMode = false, myPlayerId = null, rulesShown = false, currentRoom = null, checkingVotes = false;
+
+let peer = null;
+let hostConns = new Map(); // playerId -> DataConnection (host側)
+let guestConn = null;    // DataConnection (guest側)
+let roomCode = null, playerId = null, myPlayerId = null, isHost = false, localMode = false;
+let game = null, selected = new Set(), rulesShown = false;
+let roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const SUIT_ORDER = { "♠": 4, "♥": 3, "♦": 2, "♣": 1 };
@@ -235,13 +208,6 @@ const RULES = [
   "カードを出せない・出したくない場合はパスできます。",
   "全員が上がると順位が確定します。"
 ];
-
-function updateOnlineBadge() {
-  $("onlineBadge").textContent = onlineReady
-    ? "オンライン対戦：Firebase接続準備OK"
-    : "オンライン対戦未設定（一人プレイはすぐ遊べます）";
-}
-updateOnlineBadge();
 
 function normalizeGame(g) {
   if (!g) return null;
@@ -258,17 +224,12 @@ function normalizeGame(g) {
 function show(id) {
   document.querySelectorAll("main>section").forEach(s => s.classList.add("hidden"));
   $(id).classList.remove("hidden");
-  if (id === "multiHost") $("createError").textContent = onlineReady ? "" : initError;
-  if (id === "guest") $("guestError").textContent = onlineReady ? "" : initError;
+  if (id === "multiHost") $("createError").textContent = "";
+  if (id === "guest") $("guestError").textContent = "";
 }
 function closeModal() {
   $("modal").classList.add("hidden");
-  if (game && !game.started) {
-    game.ready = game.ready || {};
-    game.ready[playerId] = true;
-    if (localMode) beginLocalTurn();
-    else if (isHost) updateRoom({ ready: game.ready });
-  }
+  if (localMode && game && current()?.cpu) setTimeout(cpuLoop, 600);
 }
 function modal(title, body) {
   $("modalTitle").textContent = title;
@@ -316,7 +277,8 @@ function initGame(players, round = 1) {
   const order = shuffle(players.map(p => p.id));
   return normalizeGame({
     players, order, turn: 0, table: null, passed: [], finished: [],
-    revolution: false, jBack: false, lockSuit: null, started: true, round, ready: {}, votes: {}
+    revolution: false, jBack: false, lockSuit: null, started: true, round, ready: {}, votes: {},
+    message: "ゲーム開始！"
   });
 }
 function current() { return game?.players.find(p => p.id === game.order[game.turn]); }
@@ -324,13 +286,13 @@ function alive() { return game.order.filter(id => { const p = game.players.find(
 function localPlayer() { return game?.players.find(p => p.id === myPlayerId); }
 
 function startSolo() {
-  localMode = true; isHost = true; playerId = "human"; myPlayerId = "human"; selected.clear();
+  cleanupPeer();
+  localMode = true; isHost = true; playerId = "human"; myPlayerId = "human"; selected.clear(); rulesShown = false;
   const n = +$("cpuCount").value;
   const names = [{ id: "human", name: $("soloName").value.trim() || "プレイヤー" }];
   for (let i = 1; i <= n; i++) names.push({ id: "cpu" + i, name: "CPU " + i, cpu: true });
   game = initGame(makePlayers(names), 1);
   show("game"); showRules(); renderGame();
-  if (current()?.cpu) setTimeout(cpuLoop, 650);
 }
 
 function showRules() {
@@ -354,7 +316,7 @@ function renderGame() {
   $("gameMessage").textContent = game.message || "場にカードを出してください";
   $("handTitle").textContent = (p?.name || "あなた") + "の手札";
   $("hand").innerHTML = p ? p.hand.map(c => cardHtml(c, true)).join("") : "";
-  const can = !!(p && current()?.id === myPlayerId && !p.place);
+  const can = !!(p && current()?.id === myPlayerId && !p.place && game.started);
   $("hand").style.opacity = can ? "1" : ".65";
   document.querySelectorAll(".actions button").forEach(b => b.disabled = !can);
   $("ruleHint").textContent = p?.place ? `あなたは${p.place}位で上がりました。` : (can ? "あなたの番です。カードを選択してください。" : (current()?.name || "相手") + "の番です。");
@@ -390,6 +352,7 @@ function beats(next, prev) {
   if (game.jBack) { a = -a; b = -b; }
   return a > b || (a === b && next.suit > prev.suit);
 }
+
 function playSelected() {
   if (current()?.id !== myPlayerId) return;
   const cards = selectedCards();
@@ -398,8 +361,16 @@ function playSelected() {
   c.cards = cards;
   if (game.lockSuit && cards.some(x => x.s !== game.lockSuit)) { game.message = "縛り中は同じマークを出してください。"; renderGame(); return; }
   if (!beats(c, game.table)) { game.message = "場のカードより強い組み合わせを出してください。"; renderGame(); return; }
-  applyPlay(myPlayerId, cards);
+  if (localMode || isHost) applyPlay(myPlayerId, cards);
+  else guestConn?.send({ type: "action", action: "play", cards });
 }
+
+function passTurn() {
+  if (current()?.id !== myPlayerId) return;
+  if (localMode || isHost) doPass(myPlayerId);
+  else guestConn?.send({ type: "action", action: "pass" });
+}
+
 function applyPlay(id, cards) {
   const p = game.players.find(x => x.id === id);
   if (!p || p.place) return;
@@ -419,7 +390,7 @@ function applyPlay(id, cards) {
     game.finished.push(id);
     game.message = p.name + " が" + p.place + "位で上がりました！";
   }
-  selected.clear();
+  if (id === myPlayerId) selected.clear();
   if (alive().length <= 1) {
     const last = game.players.find(x => !x.place && x.hand.length);
     if (last) { last.place = game.finished.length + 1; game.finished.push(last.id); }
@@ -428,10 +399,7 @@ function applyPlay(id, cards) {
   }
   persistAndRender();
 }
-function passTurn() {
-  if (current()?.id !== myPlayerId) return;
-  doPass(myPlayerId);
-}
+
 function doPass(id) {
   const p = game.players.find(x => x.id === id);
   if (!p) return;
@@ -459,17 +427,14 @@ function advanceTurn() {
     if (p && !p.place && !p.passed) return;
   }
 }
-async function persistAndRender() {
+function persistAndRender() {
   renderGame();
   if (localMode) {
     if (current()?.cpu) setTimeout(cpuLoop, 650);
-  } else if (db && roomCode) {
-    try {
-      await updateRoom({ game, status: game.started ? "playing" : "result" });
-    } catch (e) {
-      game.message = "通信エラー: " + (e?.message || e);
-      renderGame();
-    }
+  } else if (isHost) {
+    roomState.game = game;
+    roomState.status = game.started ? "playing" : "result";
+    broadcastRoom();
   }
 }
 function cpuLoop() {
@@ -494,228 +459,333 @@ function finishGame() {
   game.started = false;
   show("result");
   renderResults();
+  $("voteYesBtn").disabled = false;
+  $("voteNoBtn").disabled = false;
+  $("nextRound").classList.add("hidden");
   $("rematchStatus").textContent = "再戦または終了を選択してください。";
-  if (!localMode && db && roomCode) updateRoom({ status: "result", game });
+  if (!localMode && isHost) {
+    roomState.game = game;
+    roomState.status = "result";
+    roomState.votes = {};
+    broadcastRoom();
+  }
 }
 function renderResults() {
   if (!game) return;
   $("ranking").innerHTML = [...game.players].sort((a, b) => a.place - b.place)
     .map(p => `<p><span class="rank">${p.place}位 ${["", "大富豪", "富豪", "貧民", "大貧民"][p.place] || ""}</span><br>${esc(p.name)}</p>`).join("");
 }
-async function voteRematch(yes) {
+
+function voteRematch(yes) {
   $("voteYesBtn").disabled = true;
   $("voteNoBtn").disabled = true;
   if (localMode) { if (yes) startNextRound(); else backHome(); return; }
-  if (!db || !roomCode) return;
-  try {
-    await update(ref(db, `rooms/${roomCode}/votes/${playerId}`), { yes });
+  if (isHost) {
+    roomState.votes[playerId] = { yes };
+    $("rematchStatus").textContent = "選択を送信しました。全員の選択を待っています。";
+    checkVotesHost();
+  } else {
+    guestConn?.send({ type: "vote", yes });
     $("rematchStatus").textContent = "選択を送信しました。ホストを含む全員の選択を待っています。";
-    if (isHost) await checkVotes();
-  } catch (e) {
-    $("rematchStatus").textContent = "投票送信エラー: " + (e?.message || e);
-    $("voteYesBtn").disabled = false;
-    $("voteNoBtn").disabled = false;
   }
 }
-async function checkVotes() {
-  if (!db || !roomCode || checkingVotes) return;
-  checkingVotes = true;
-  try {
-    const snap = await get(ref(db, `rooms/${roomCode}`));
-    const r = snap.val();
-    if (!r) return;
-    const ps = Object.keys(r.players || {});
-    if (ps.length && ps.every(id => r.votes?.[id]?.yes !== undefined)) {
-      if (ps.every(id => r.votes[id].yes)) {
-        await updateRoom({ status: "rematch" });
-      } else {
-        await updateRoom({ status: "ended" });
-      }
-    }
-  } finally {
-    checkingVotes = false;
+
+function checkVotesHost() {
+  const ps = Object.keys(roomState.players || {});
+  if (!ps.length || !ps.every(id => roomState.votes?.[id]?.yes !== undefined)) {
+    broadcastRoom();
+    return;
   }
+  if (ps.every(id => roomState.votes[id].yes)) {
+    roomState.status = "rematch";
+    $("nextRound").classList.remove("hidden");
+  } else {
+    roomState.status = "ended";
+  }
+  broadcastRoom();
+  if (roomState.status === "ended") setTimeout(backHome, 800);
 }
-async function startNextRound() {
+
+function startNextRound() {
   selected.clear();
   $("nextRound").classList.add("hidden");
-  $("voteYesBtn").disabled = false;
-  $("voteNoBtn").disabled = false;
   const nextRound = (game?.round || 1) + 1;
   if (localMode) {
     const names = game.players.map(p => ({ id: p.id, name: p.name, cpu: p.cpu }));
     game = initGame(makePlayers(names), nextRound);
     show("game"); showRules(); renderGame();
-    if (current()?.cpu) setTimeout(cpuLoop, 650);
     return;
   }
-  if (isHost && currentRoom) {
-    const names = Object.entries(currentRoom.players || {}).map(([id, p]) => ({ id, name: p.name }));
+  if (isHost) {
+    const names = Object.entries(roomState.players || {}).map(([id, p]) => ({ id, name: p.name }));
     game = initGame(makePlayers(names), nextRound);
+    roomState.game = game;
+    roomState.status = "playing";
+    roomState.votes = {};
     rulesShown = true;
-    await updateRoom({ game, status: "playing", votes: {} });
-    show("game"); showRules(); renderGame();
+    broadcastRoom();
+    applyRoomState(roomState);
   }
-}
-async function backHome() {
-  if (myPlayerRef) { try { await onDisconnect(myPlayerRef).cancel(); } catch (_) {} myPlayerRef = null; }
-  if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-  roomCode = null; game = null; localMode = false; rulesShown = false; currentRoom = null; selected.clear();
-  show("title");
-}
-function firebaseCheck(errEl) {
-  if (!onlineReady) {
-    if (errEl) errEl.textContent = initError || "firebaseConfig を設定してください。";
-    return false;
-  }
-  return true;
-}
-async function uniqueCode() {
-  for (let i = 0; i < 20; i++) {
-    const c = String(Math.floor(1000 + Math.random() * 9000));
-    const s = await get(ref(db, `rooms/${c}`));
-    if (!s.exists()) return c;
-  }
-  throw Error("ルーム番号を作成できませんでした");
-}
-async function createRoom() {
-  $("createError").textContent = "";
-  if (!firebaseCheck($("createError"))) return;
-  $("createRoomBtn").disabled = true;
-  try {
-    isHost = true; localMode = false;
-    playerId = "p_" + Math.random().toString(36).slice(2, 10);
-    myPlayerId = playerId;
-    roomCode = await uniqueCode();
-    const name = $("hostName").value.trim() || "ホスト";
-    const max = +$("maxPlayers").value;
-    myPlayerRef = ref(db, `rooms/${roomCode}/players/${playerId}`);
-    await set(ref(db, `rooms/${roomCode}`), {
-      host: playerId, maxPlayers: max, status: "waiting",
-      players: { [playerId]: { name, joinedAt: Date.now(), ready: false } },
-      createdAt: Date.now()
-    });
-    await onDisconnect(myPlayerRef).remove();
-    $("lobbyName").value = name;
-    $("roomKey").textContent = roomCode;
-    show("lobby");
-    listenRoom();
-  } catch (e) {
-    $("createError").textContent = "ルーム作成失敗: " + (e?.message || e);
-  } finally {
-    $("createRoomBtn").disabled = false;
-  }
-}
-function listenRoom() {
-  if (roomUnsub) roomUnsub();
-  roomUnsub = onValue(ref(db, `rooms/${roomCode}`), snap => {
-    const r = snap.val();
-    if (!r) {
-      if (roomCode) {
-        $("lobbyStatus").textContent = "ルームが終了しました。";
-        setTimeout(() => backHome(), 1200);
-      }
-      return;
-    }
-    currentRoom = r;
-    const players = Object.entries(r.players || {});
-    const html = players.map(([id, p]) => `<div class="player"><span>${esc(p.name)} ${id === r.host ? "👑" : ""}</span><span class="status">接続済み</span></div>`).join("");
-    $("playerList").innerHTML = html;
-    $("lobbyStatus").textContent = players.length + "/" + r.maxPlayers + " 人が接続しています。";
-    $("hostStart").disabled = !(isHost && players.length === r.maxPlayers);
-    if (r.status === "playing" && r.game) {
-      game = normalizeGame(r.game);
-      show("game");
-      if (!rulesShown) { rulesShown = true; showRules(); }
-      renderGame();
-    }
-    if (isHost && r.status === "result" && r.votes) {
-      const ids = Object.keys(r.players || {});
-      if (ids.length && ids.every(id => r.votes?.[id]?.yes !== undefined)) checkVotes();
-    }
-    if (r.status === "result" && r.game) {
-      game = normalizeGame(r.game);
-      show("result");
-      renderResults();
-    }
-    if (r.status === "rematch") {
-      if (isHost) $("nextRound").classList.remove("hidden");
-      else $("rematchStatus").textContent = "全員が再戦に同意しました。ホストの開始を待っています…";
-    }
-    if (r.status === "ended") backHome();
-    if (!$("guestWait").classList.contains("hidden")) $("guestWaitList").innerHTML = html;
-  }, err => {
-    $("lobbyStatus").textContent = "同期エラー: " + (err?.message || err);
-  });
-}
-async function updateRoom(data) { if (db && roomCode) await update(ref(db, `rooms/${roomCode}`), data); }
-async function saveLobbyName() {
-  const name = $("lobbyName").value.trim() || "プレイヤー";
-  if (db && roomCode && playerId) await update(ref(db, `rooms/${roomCode}/players/${playerId}`), { name });
-}
-async function hostStartGame() {
-  if (!isHost || !currentRoom) return;
-  const entries = Object.entries(currentRoom.players || {});
-  if (entries.length !== currentRoom.maxPlayers) return;
-  $("hostStart").disabled = true;
-  try {
-    const ps = makePlayers(entries.map(([id, p]) => ({ id, name: p.name })));
-    game = initGame(ps, 1);
-    rulesShown = true;
-    await updateRoom({ game, status: "playing", votes: {} });
-    show("game"); showRules(); renderGame();
-  } catch (e) {
-    $("lobbyStatus").textContent = "開始エラー: " + (e?.message || e);
-    $("hostStart").disabled = false;
-  }
-}
-async function joinRoom() {
-  $("guestError").textContent = "";
-  if (!firebaseCheck($("guestError"))) return;
-  const code = $("guestKey").value.trim();
-  if (!/^\d{4}$/.test(code)) { $("guestError").textContent = "4桁の数字を入力してください。"; return; }
-  $("joinRoomBtn").disabled = true;
-  try {
-    const s = await get(ref(db, `rooms/${code}`));
-    if (!s.exists()) throw Error("ルームが見つかりません。");
-    const r = s.val();
-    if (r.status !== "waiting") throw Error("このルームは受付を終了しています。");
-    if (Object.keys(r.players || {}).length >= r.maxPlayers) throw Error("このルームは満員です。");
-    roomCode = code; isHost = false;
-    playerId = "p_" + Math.random().toString(36).slice(2, 10);
-    myPlayerId = playerId;
-    myPlayerRef = ref(db, `rooms/${code}/players/${playerId}`);
-    const name = $("guestName").value.trim() || "ゲスト";
-    await set(myPlayerRef, { name, joinedAt: Date.now(), ready: false });
-    await onDisconnect(myPlayerRef).remove();
-    show("guestWait");
-    listenRoom();
-  } catch (e) {
-    $("guestError").textContent = "接続失敗: " + (e?.message || e);
-  } finally {
-    $("joinRoomBtn").disabled = false;
-  }
-}
-async function leaveRoom() {
-  if (myPlayerRef) {
-    try { await onDisconnect(myPlayerRef).cancel(); } catch (_) {}
-    if (db && roomCode && playerId) { try { await remove(myPlayerRef); } catch (_) {} }
-    myPlayerRef = null;
-  }
-  if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-  roomCode = null; currentRoom = null;
-  show("title");
-}
-function beginLocalTurn() {
-  renderGame();
-  if (current()?.cpu) setTimeout(cpuLoop, 600);
 }
 
-Object.assign(window, {
-  show, closeModal, startSolo, toggleCard, sortHand, playSelected, passTurn,
-  voteRematch, startNextRound, backHome, createRoom, saveLobbyName, hostStartGame,
-  joinRoom, leaveRoom
-});
+function cleanupPeer() {
+  hostConns.forEach(conn => { try { conn.close(); } catch (_) {} });
+  hostConns.clear();
+  if (guestConn) { try { guestConn.close(); } catch (_) {} guestConn = null; }
+  if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+}
+
+function backHome() {
+  cleanupPeer();
+  roomCode = null; playerId = null; myPlayerId = null; isHost = false; localMode = false;
+  game = null; rulesShown = false; selected.clear();
+  roomState = { host: null, maxPlayers: 4, status: "waiting", players: {}, game: null, votes: {} };
+  show("title");
+}
+
+function broadcastRoom() {
+  const payload = { type: "state", state: roomState };
+  hostConns.forEach(conn => { if (conn.open) conn.send(payload); });
+  applyRoomState(roomState);
+}
+
+function renderLobbyLists(state) {
+  const players = Object.entries(state.players || {});
+  const html = players.map(([id, p]) => `<div class="player"><span>${esc(p.name)} ${id === state.host ? "👑" : ""}</span><span class="status">接続済み</span></div>`).join("");
+  $("playerList").innerHTML = html;
+  $("guestWaitList").innerHTML = html;
+  $("lobbyStatus").textContent = players.length + "/" + state.maxPlayers + " 人が接続しています。";
+  $("hostStart").disabled = !(isHost && players.length === state.maxPlayers);
+}
+
+function applyRoomState(state) {
+  roomState = state;
+  renderLobbyLists(state);
+  if (state.status === "waiting") {
+    if (isHost) show("lobby");
+    else show("guestWait");
+    return;
+  }
+  if (state.status === "playing" && state.game) {
+    game = normalizeGame(JSON.parse(JSON.stringify(state.game)));
+    show("game");
+    if (!rulesShown) { rulesShown = true; showRules(); }
+    renderGame();
+    return;
+  }
+  if (state.status === "result" && state.game) {
+    game = normalizeGame(JSON.parse(JSON.stringify(state.game)));
+    show("result");
+    renderResults();
+    return;
+  }
+  if (state.status === "rematch") {
+    show("result");
+    renderResults();
+    if (isHost) $("nextRound").classList.remove("hidden");
+    else $("rematchStatus").textContent = "全員が再戦に同意しました。ホストの開始を待っています…";
+    return;
+  }
+  if (state.status === "ended") {
+    backHome();
+  }
+}
+
+function createRoom() {
+  if (typeof Peer === "undefined") { $("createError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
+  cleanupPeer();
+  $("createError").textContent = "";
+  $("createRoomBtn").disabled = true;
+
+  localMode = false; isHost = true; rulesShown = false;
+  const code = String(Math.floor(1000 + Math.random() * 9000));
+  const name = $("hostName").value.trim() || "ホスト";
+  const maxPlayers = +$("maxPlayers").value;
+  playerId = "host"; myPlayerId = "host"; roomCode = code;
+
+  roomState = {
+    host: playerId, maxPlayers, status: "waiting",
+    players: { [playerId]: { name, joinedAt: Date.now() } },
+    game: null, votes: {}
+  };
+
+  peer = new Peer(PEER_PREFIX + code);
+  peer.on("open", () => {
+    $("roomKey").textContent = code;
+    $("lobbyName").value = name;
+    $("createRoomBtn").disabled = false;
+    show("lobby");
+    renderLobbyLists(roomState);
+  });
+  peer.on("connection", conn => {
+    conn.on("data", msg => handleHostMessage(conn, msg));
+    conn.on("close", () => {
+      for (const [pid, c] of hostConns.entries()) {
+        if (c === conn) {
+          hostConns.delete(pid);
+          delete roomState.players[pid];
+          broadcastRoom();
+        }
+      }
+    });
+  });
+  peer.on("error", err => {
+    $("createRoomBtn").disabled = false;
+    $("createError").textContent = "ルーム作成失敗: " + (err?.type || err?.message || err);
+  });
+}
+
+function handleHostMessage(conn, msg) {
+  if (!msg || !isHost) return;
+  if (msg.type === "join") {
+    const count = Object.keys(roomState.players).length;
+    if (roomState.status !== "waiting") {
+      conn.send({ type: "error", message: "このルームは受付を終了しています。" });
+      return;
+    }
+    if (count >= roomState.maxPlayers) {
+      conn.send({ type: "error", message: "このルームは満員です。" });
+      return;
+    }
+    const gid = "g_" + Math.random().toString(36).slice(2, 8);
+    hostConns.set(gid, conn);
+    roomState.players[gid] = { name: (msg.name || "ゲスト").slice(0, 12), joinedAt: Date.now() };
+    conn.send({ type: "welcome", playerId: gid });
+    broadcastRoom();
+    return;
+  }
+  if (msg.type === "rename" && msg.playerId && roomState.players[msg.playerId]) {
+    roomState.players[msg.playerId].name = (msg.name || "プレイヤー").slice(0, 12);
+    broadcastRoom();
+    return;
+  }
+  if (msg.type === "action" && game && current()?.id === msg.playerId) {
+    if (msg.action === "play" && Array.isArray(msg.cards)) {
+      const p = game.players.find(x => x.id === msg.playerId);
+      const validCards = p ? p.hand.filter(c => msg.cards.some(m => m.id === c.id)) : [];
+      const c = classify(validCards);
+      if (c && validCards.length === msg.cards.length) {
+        c.cards = validCards;
+        if ((!game.lockSuit || validCards.every(x => x.s === game.lockSuit)) && beats(c, game.table)) {
+          applyPlay(msg.playerId, validCards);
+        }
+      }
+    } else if (msg.action === "pass") {
+      doPass(msg.playerId);
+    }
+    return;
+  }
+  if (msg.type === "vote" && msg.playerId) {
+    roomState.votes[msg.playerId] = { yes: !!msg.yes };
+    checkVotesHost();
+    return;
+  }
+  if (msg.type === "leave" && msg.playerId) {
+    hostConns.delete(msg.playerId);
+    delete roomState.players[msg.playerId];
+    broadcastRoom();
+  }
+}
+
+function saveLobbyName() {
+  const name = ($("lobbyName").value.trim() || "プレイヤー").slice(0, 12);
+  if (isHost) {
+    roomState.players[playerId].name = name;
+    broadcastRoom();
+  } else if (guestConn?.open) {
+    guestConn.send({ type: "rename", playerId, name });
+  }
+}
+
+function hostStartGame() {
+  if (!isHost) return;
+  const entries = Object.entries(roomState.players || {});
+  if (entries.length !== roomState.maxPlayers) return;
+  const ps = makePlayers(entries.map(([id, p]) => ({ id, name: p.name })));
+  game = initGame(ps, 1);
+  roomState.game = game;
+  roomState.status = "playing";
+  roomState.votes = {};
+  rulesShown = true;
+  broadcastRoom();
+  applyRoomState(roomState);
+}
+
+function joinRoom() {
+  if (typeof Peer === "undefined") { $("guestError").textContent = "PeerJSの読み込みに失敗しました。"; return; }
+  const code = $("guestKey").value.trim();
+  if (!/^\d{4}$/.test(code)) { $("guestError").textContent = "4桁の数字を入力してください。"; return; }
+
+  cleanupPeer();
+  $("guestError").textContent = "";
+  $("joinRoomBtn").disabled = true;
+
+  localMode = false; isHost = false; rulesShown = false; roomCode = code;
+  const name = $("guestName").value.trim() || "ゲスト";
+
+  peer = new Peer();
+  peer.on("open", () => {
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+    guestConn = conn;
+    const timer = setTimeout(() => {
+      $("joinRoomBtn").disabled = false;
+      $("guestError").textContent = "接続タイムアウト。キーを確認してください。";
+    }, 10000);
+
+    conn.on("open", () => {
+      clearTimeout(timer);
+      conn.send({ type: "join", name });
+      $("joinRoomBtn").disabled = false;
+      show("guestWait");
+    });
+    conn.on("data", msg => {
+      if (!msg) return;
+      if (msg.type === "welcome") {
+        playerId = msg.playerId;
+        myPlayerId = msg.playerId;
+        conn.metadata = { playerId };
+      } else if (msg.type === "error") {
+        $("guestError").textContent = msg.message;
+        show("guest");
+      } else if (msg.type === "state") {
+        applyRoomState(msg.state);
+      }
+    });
+    conn.on("close", () => {
+      clearTimeout(timer);
+      if (roomCode && !isHost) {
+        $("guestWaitStatus").textContent = "ホストとの接続が切れました。";
+      }
+    });
+    conn.on("error", err => {
+      clearTimeout(timer);
+      $("joinRoomBtn").disabled = false;
+      $("guestError").textContent = "接続失敗: " + (err?.type || err?.message || err);
+    });
+  });
+  peer.on("error", err => {
+    $("joinRoomBtn").disabled = false;
+    $("guestError").textContent = "通信初期化失敗: " + (err?.type || err?.message || err);
+  });
+}
+
+function leaveRoom() {
+  if (!isHost && guestConn?.open && playerId) {
+    try { guestConn.send({ type: "leave", playerId }); } catch (_) {}
+  }
+  backHome();
+}
+
+// ゲスト送信時に自分の playerId を付与
+const origGuestSend = () => guestConn;
+setInterval(() => {
+  if (!isHost && guestConn && playerId && !guestConn._wrapped) {
+    const rawSend = guestConn.send.bind(guestConn);
+    guestConn.send = data => rawSend({ ...data, playerId });
+    guestConn._wrapped = true;
+  }
+}, 200);
+void origGuestSend;
 </script>
 </body>
 </html>
